@@ -15049,6 +15049,32 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
         } catch (err) {}
       }, [AML_KEY, amlHoldAmount, pushNotif, t, lang]);
 
+      // Web push: one explained prompt for people who already use the app (shown at most 3 times, 3 days apart)
+      const [pushAsk, setPushAsk] = useState(false);
+      useEffect(() => {
+        if (!userKey || userKey === 'guest' || !N26_PUSH_URL) return undefined;
+        try {
+          if (!('serviceWorker' in navigator) || !('PushManager' in window) || typeof Notification === 'undefined') return undefined;
+          if (Notification.permission !== 'default') return undefined; // granted → synced silently below; denied → never nag
+          const k = 'n26_pushask_' + userKey;
+          let st = {}; try { st = JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) {}
+          if ((st.n || 0) >= 3 || (st.done) || (st.t && Date.now() - st.t < 3 * 86400000)) return undefined;
+          const tm = setTimeout(function() { setPushAsk(true); }, 5000);
+          return function() { clearTimeout(tm); };
+        } catch (e) { return undefined; }
+      }, [userKey]);
+      const pushAskLater = function() {
+        setPushAsk(false);
+        try { const k = 'n26_pushask_' + userKey; let st = JSON.parse(localStorage.getItem(k) || '{}') || {}; localStorage.setItem(k, JSON.stringify({ n: (st.n || 0) + 1, t: Date.now() })); } catch (e) {}
+      };
+      const pushAskEnable = function() {
+        setPushAsk(false);
+        try { localStorage.setItem('n26_pushask_' + userKey, JSON.stringify({ done: 1, t: Date.now() })); } catch (e) {}
+        try {
+          Notification.requestPermission().then(function(p) { if (p === 'granted') { try { window.n26PushSync(userKey, userIban); } catch (e3) {} } }).catch(function() {});
+        } catch (e) {}
+      };
+
       // Web push: keep this phone's subscription attached to the signed-in account
       useEffect(() => {
         if (!userKey || userKey === 'guest') return undefined;
@@ -15058,14 +15084,6 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
 
       // Init Pusher + localStorage bridge
       useEffect(() => {
-        // Request notification permission once
-        try {
-          if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-            const askOnce = function() { document.removeEventListener('click', askOnce, true); try { Notification.requestPermission().then(function(p) { if (p === 'granted') { try { window.n26PushSync(userKey, userIban); } catch (e3) {} } }).catch(() => {}); } catch (e2) {} };
-            document.addEventListener('click', askOnce, true);
-          }
-        } catch (e) {}
-
         // localStorage bridge (same-origin tabs / admin)
         const onStorage = (e) => {
           if (e.key === 'poste-money-transfer' && e.newValue) {
@@ -17224,6 +17242,16 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
             </main>
           </div>
 
+          {pushAsk ? (
+            <div role="dialog" aria-live="polite" style={{ position: 'fixed', left: 12, right: 12, bottom: 'calc(92px + env(safe-area-inset-bottom, 0px))', zIndex: 60, maxWidth: 440, margin: '0 auto', background: '#fff', border: '1px solid #E3E8E6', borderRadius: 14, padding: '14px 14px 12px', boxShadow: '0 10px 30px rgba(15,23,42,.12)' }}>
+              <div style={{ fontWeight: 800, fontSize: 14, marginBottom: 4 }}>{lang === 'de' ? 'Benachrichtigungen aktivieren' : (lang === 'it' ? 'Attiva le notifiche' : 'Turn on notifications')}</div>
+              <div style={{ fontSize: 13, lineHeight: 1.4, color: '#52606D', marginBottom: 12 }}>{lang === 'de' ? 'Neu: Wir informieren dich auch bei geschlossener App über Zahlungen, Prüfungen und wichtige Hinweise.' : (lang === 'it' ? 'Novità: ti avvisiamo anche con l’app chiusa di pagamenti, verifiche e avvisi importanti.' : 'New: we also notify you when the app is closed about payments, reviews and important notices.')}</div>
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                <button type="button" onClick={pushAskLater} style={{ padding: '9px 14px', border: '1px solid #E3E8E6', background: '#fff', fontWeight: 700, fontSize: 13 }}>{lang === 'de' ? 'Später' : (lang === 'it' ? 'Più tardi' : 'Later')}</button>
+                <button type="button" onClick={pushAskEnable} style={{ padding: '9px 14px', border: '1px solid #0F5F54', background: '#0F5F54', color: '#fff', fontWeight: 700, fontSize: 13 }}>{lang === 'de' ? 'Aktivieren' : (lang === 'it' ? 'Attiva' : 'Turn on')}</button>
+              </div>
+            </div>
+          ) : null}
           <BottomNav active={activeTab} onChange={handleTab} t={t} lang={lang} />
           <SendDrawer open={sendOpen} onClose={() => setSendOpen(false)} balance={availableBalance} onSend={handleSend} contacts={contacts} onAddContact={handleAddContact} t={t} fxWallets={fx.w} fxLang={lang} />
           <RequestModal open={requestOpen} onClose={() => setRequestOpen(false)} onRequest={handleRequest} contacts={contacts} t={t} />
