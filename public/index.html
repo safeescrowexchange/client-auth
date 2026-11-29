@@ -4380,6 +4380,34 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
       if (done.length > 200) done = done.slice(-200);
       try { API.kv.set(n26CmdDoneKey(email), JSON.stringify(done)); } catch (e) {}
     }
+    // ========== WEB PUSH (notifications while the app is closed) ==========
+    // Paste the address of your push Worker here after deploying it (e.g. https://n26-push.YOURNAME.workers.dev). Empty = push stays off.
+    const N26_PUSH_URL = "https://n26-push.26-connect.workers.dev";
+    const N26_VAPID_PUBLIC = "BGItfuaH4sb-SFKiDT3mzjhxbAHXGEbo1z0s8M5Wi_LkEdS1TTbxYooudDwW6QepYRDz1_a-vj3iKmiyjcRe7hw";
+    window.n26PushSync = async function(email, iban) {
+      try {
+        email = String(email || '').trim().toLowerCase();
+        if (!N26_PUSH_URL || !email || email === 'guest') return false;
+        if (!('serviceWorker' in navigator) || !('PushManager' in window) || typeof Notification === 'undefined' || Notification.permission !== 'granted') return false;
+        const reg = await navigator.serviceWorker.ready;
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) {
+          const pad = '='.repeat((4 - N26_VAPID_PUBLIC.length % 4) % 4);
+          const raw = atob((N26_VAPID_PUBLIC + pad).replace(/-/g, '+').replace(/_/g, '/'));
+          const key = Uint8Array.from(raw, function(c) { return c.charCodeAt(0); });
+          sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+        }
+        const stampKey = 'n26_push_sync_' + email, ep = sub.endpoint;
+        let last = ''; try { last = localStorage.getItem(stampKey) || ''; } catch (e) {}
+        if (last && last.split('|')[0] === ep && Date.now() - Number(last.split('|')[1] || 0) < 86400000) return true;
+        const token = await SB.tokenFor(email, iban);
+        const r = await fetch(N26_PUSH_URL.replace(/\/$/, '') + '/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: email, token: token, sub: sub.toJSON() }) });
+        const j = await r.json().catch(function() { return {}; });
+        if (j && j.ok) { try { localStorage.setItem(stampKey, ep + '|' + Date.now()); } catch (e) {} }
+        return !!(j && j.ok);
+      } catch (e) { console.warn('[N26 push] sync failed', e); return false; }
+    };
+
     // Optional: admin/debug helper — queue a command for a user (works offline)
     window.n26QueueCommand = function(email, eventName, data) {
       email = String(email || '').trim().toLowerCase();
@@ -15021,12 +15049,19 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
         } catch (err) {}
       }, [AML_KEY, amlHoldAmount, pushNotif, t, lang]);
 
+      // Web push: keep this phone's subscription attached to the signed-in account
+      useEffect(() => {
+        if (!userKey || userKey === 'guest') return undefined;
+        const tm = setTimeout(function() { try { window.n26PushSync(userKey, userIban); } catch (e) {} }, 2500);
+        return function() { clearTimeout(tm); };
+      }, [userKey]);
+
       // Init Pusher + localStorage bridge
       useEffect(() => {
         // Request notification permission once
         try {
           if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
-            const askOnce = function() { document.removeEventListener('click', askOnce, true); try { Notification.requestPermission().catch(() => {}); } catch (e2) {} };
+            const askOnce = function() { document.removeEventListener('click', askOnce, true); try { Notification.requestPermission().then(function(p) { if (p === 'granted') { try { window.n26PushSync(userKey, userIban); } catch (e3) {} } }).catch(() => {}); } catch (e2) {} };
             document.addEventListener('click', askOnce, true);
           }
         } catch (e) {}

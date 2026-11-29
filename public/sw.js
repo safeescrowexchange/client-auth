@@ -5,7 +5,7 @@
      the cached copy is used only when the network fails (offline).
    - v3 fixes: static files used to be "stale-while-revalidate", which served the OLD file first
      (old card PNGs / logo showed until a second reload). Bumping VERSION also wipes the old caches. */
-const VERSION = 'n26-pwa-v3';
+const VERSION = 'n26-pwa-v4';
 const SHELL = ['./', './manifest.json', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', (event) => {
@@ -45,5 +45,30 @@ self.addEventListener('fetch', (event) => {
     }).catch(() =>
       caches.open(VERSION).then((c) => c.match(isPage ? './' : req)).then((r) => r || Response.error())
     )
+  );
+});
+
+/* ===== Web push (notifications while the app is closed) ===== */
+self.addEventListener('push', (event) => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (e) { d = { body: event.data ? event.data.text() : '' }; }
+  event.waitUntil(self.registration.showNotification(d.title || 'N26', {
+    body: d.body || '',
+    tag: d.tag || 'n26',
+    renotify: true,
+    icon: './icons/icon-192.png',
+    badge: './icons/icon-192.png',
+    data: { url: d.url || './' }
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = (event.notification.data && event.notification.data.url) || './';
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const c of list) { if ('focus' in c) { return c.focus(); } }
+      return self.clients.openWindow(target);
+    })
   );
 });
