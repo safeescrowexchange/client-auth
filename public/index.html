@@ -4242,6 +4242,8 @@ h1,h2,h3,h4,.text-slate-900,.text-slate-800,.text-foreground{color:var(--ds-text
 button:not([role="switch"]):not([class*="switch"]):not([class*="toggle"]):not([class*="dot"]):not([class*="rounded-full"]):not([class*="rounded-[999"]):not(.nav-glass__item):not(.qa-item):not(.viewall),
 [role="button"]:not([role="switch"]):not([class*="rounded-full"]),input[type="submit"],input[type="button"],
 a[class*="rounded-full"][class*="px-"],a[class*="btn"]{border-radius:var(--ds-radius)!important}
+/* text buttons (with horizontal padding) are rectangular too; only icon-only round buttons stay circular */
+button[class*="rounded-full"][class*="px-"]:not([role="switch"]):not([class*="switch"]):not([class*="toggle"]):not([class*="dot"]){border-radius:var(--ds-radius)!important}
 .nav-glass__bar{border-radius:20px!important}
 .nav-glass__pill,.nav-glass__item{border-radius:14px!important}
 input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea{border-radius:var(--ds-radius)}
