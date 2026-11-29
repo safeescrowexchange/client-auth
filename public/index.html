@@ -4216,6 +4216,12 @@ window.n26ShowDoc = function(html) {
 @media(max-width:420px){.card-hub-actions{gap:8px}.card-hub-action{padding:7px 9px;gap:8px;font-size:12px}.card-hub-status{font-size:10px;padding:6px 8px}.card-details-row button{min-width:68px;padding:0 9px}}
 .card-details-lock>p{max-width:36ch;margin-left:auto;margin-right:auto}.card-details-row>div{overflow-wrap:anywhere}.card-details-row strong{word-break:normal}
 @media(max-width:420px){.card-details-sheet{width:100%;max-height:90dvh;padding:18px}.card-details-head h3{overflow-wrap:anywhere}.card-details-lock{padding-left:2px;padding-right:2px}.card-details-row{gap:8px}.card-details-row>div{max-width:calc(100% - 82px)}}
+.card-hub-info{margin:14px 2px 0;border-top:1px solid #edf0ee}
+.card-hub-info__row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid #edf0ee;font-size:13px;line-height:1.3}
+.card-hub-info__row span{color:#61706c;font-weight:500}.card-hub-info__row b{color:#14201e;font-weight:700;text-align:right}.card-hub-info__row b.is-frozen{color:#a63b3b}.card-hub-info__row b.is-ok{color:#176b55}
+.card-hub-info+.card-hub-action{width:100%;justify-content:space-between;margin-top:12px;padding:12px 14px}
+.card-hub-action__t{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left}.card-hub-action__t small{font-size:11px;font-weight:500;color:#61706c;line-height:1.3}
+.card-controls-state,.card-controls-state.is-frozen{border:0;background:none;padding:0;border-radius:0;font-size:12px;font-weight:700}.card-controls-state i{display:none}
 </style>
 <style id="design-system-final">
 /* ===== Final design layer: single source of truth (loaded last, wins deterministically) =====
@@ -10541,7 +10547,7 @@ function DigitalCard({ holderName = 'ALEX MORGAN', cardNumber, cvv, expiry, iban
                     <p className="text-sm font-semibold text-slate-900">{r.name}</p>
                     <p className="truncate text-xs text-slate-500">{r.dev || (de ? 'Gerät wird ermittelt' : XL('Detecting device'))}</p>
                   </div>
-                  <span className={'shrink-0 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ' + (r.active ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800')}>{r.active ? (de ? 'Aktiv' : XL('Active')) : (de ? 'In Prüfung' : XL('In review'))}</span>
+                  <span className={'shrink-0 text-xs font-semibold ' + (r.active ? 'text-emerald-700' : 'text-amber-800')}>{r.active ? (de ? 'Aktiv' : XL('Active')) : (de ? 'In Prüfung' : XL('In review'))}</span>
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
                   <div className="rounded-xl bg-[#F7F6F3] px-3 py-2"><p className="text-[10px] uppercase tracking-wide text-slate-400">{de ? 'Geräte-Kartennr.' : XL('Device card no.')}</p><p className="mt-0.5 truncate font-mono text-[11px] text-slate-700">{r.tok || '—'}</p></div>
@@ -10653,14 +10659,28 @@ function DigitalCard({ holderName = 'ALEX MORGAN', cardNumber, cvv, expiry, iban
             <div className="relative">
               <div className={cardCtl && cardCtl.frozen && isVirtual ? 'card-frozen' : ''}><CardCarousel t={t} cards={cards} onIndexChange={setViewIdx} /></div>
             </div>
-            <div className="card-hub-actions">
-              <button type="button" className="card-hub-action" onClick={function() { setDetailsOpen(true); setDetailsUnlocked(false); setDetailsPin(''); setDetailsError(''); }}>
-                <span className="card-hub-action__icon" aria-hidden="true"><img className="card-details-action-icon" src="./card-details-icon.png" alt="" width="20" height="20" /></span>
+            {(function() {
+              var frz = !!(isVirtual && cardCtl && cardCtl.frozen);
+              var l4 = String(selectedCard.number || '').replace(/\s/g, '').slice(-4);
+              var it0 = lang === 'it';
+              var rows = [
+                [lang === 'de' ? 'Karte' : (it0 ? 'Carta' : XL('Card')), isVirtual ? (lang === 'de' ? 'Virtuelle Karte' : XL('Virtual card')) : (lang === 'de' ? 'Physische Karte' : XL('Physical card')), ''],
+                [lang === 'de' ? 'Kartennummer' : XL('Card number'), l4 ? '•••• ' + l4 : '—', 'mono'],
+                ['Status', frz ? (lang === 'de' ? 'Gesperrt' : XL('Frozen')) : (lang === 'de' ? 'Aktiv' : XL('Active')), frz ? 'is-frozen' : 'is-ok']
+              ];
+              return (
+                <div className="card-hub-info">
+                  {rows.map(function(r) { return <div className="card-hub-info__row" key={r[0]}><span>{r[0]}</span><b className={r[2]}>{r[1]}</b></div>; })}
+                </div>
+              );
+            })()}
+            <button type="button" className="card-hub-action" onClick={function() { setDetailsOpen(true); setDetailsUnlocked(false); setDetailsPin(''); setDetailsError(''); }}>
+              <span className="card-hub-action__t">
                 <span>{lang === 'de' ? 'Kartendaten' : XL('Card details')}</span>
-                <span className="card-action-arrow" aria-hidden="true">›</span>
-              </button>
-              <div className="card-hub-status"><span className={'card-hub-status__dot' + ((isVirtual && cardCtl && cardCtl.frozen) ? ' is-frozen' : '')} />{isVirtual && cardCtl && cardCtl.frozen ? (lang === 'de' ? 'Karte gesperrt' : XL('Card frozen')) : (lang === 'de' ? 'Karte verfügbar' : XL('Card ready'))}</div>
-            </div>
+                <small>{lang === 'de' ? 'Nummer, Gültigkeit, CVV und IBAN' : (lang === 'it' ? 'Numero, scadenza, CVV e IBAN' : 'Number, expiry, CVV and IBAN')}</small>
+              </span>
+              <span className="card-action-arrow" aria-hidden="true">›</span>
+            </button>
           </div>
           {detailsOpen ? (
             <div className="card-details-overlay" role="dialog" aria-modal="true" aria-label={lang === 'de' ? 'Kartendaten' : XL('Card details')} onClick={function() { setDetailsOpen(false); setDetailsUnlocked(false); }}>
@@ -10670,7 +10690,7 @@ function DigitalCard({ holderName = 'ALEX MORGAN', cardNumber, cvv, expiry, iban
                   <div className="card-details-lock"><div className="card-details-lock__icon" aria-hidden="true"><span className="pin-shield-mark">PIN</span></div><p className="font-semibold">{lang === 'de' ? 'Mit Karten-PIN bestätigen' : XL('Confirm with card PIN')}</p><p className="text-xs text-slate-500">{lang === 'de' ? 'Deine Kartendaten werden nach der Bestätigung 30 Sekunden angezeigt.' : XL('Your card details will be visible for 30 seconds after confirmation.')}</p><input type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={detailsPin} onChange={function(e) { setDetailsPin(e.target.value.replace(/\D/g, '').slice(0,4)); setDetailsError(''); }} onKeyDown={function(e) { if (e.key === 'Enter') verifyCardDetails(); }} placeholder="••••" className="card-details-pin" />{detailsError ? <p className="text-xs font-semibold text-rose-600">{detailsError}</p> : null}<button type="button" disabled={detailsPin.length !== 4} onClick={verifyCardDetails} className="card-details-primary">{lang === 'de' ? 'Bestätigen' : XL('Confirm')}</button></div>
                 ) : (
                   <div className="card-details-values">
-                    {[{k:lang==='de'?'Kartennummer':XL('Card number'),type:'number',v:selectedCard.number,copy:lang==='de'?'Kartennummer':XL('Card number')},{k:lang==='de'?'Gültig bis':XL('Expiry date'),v:selectedCard.expiry,copy:lang==='de'?'Gültigkeit':XL('Expiry')},{k:'CVV',v:selectedCard.cvv,copy:'CVV'},{k:'IBAN',v:selectedCard.iban,copy:'IBAN'}].map(function(row) { return <div className="card-details-row" key={row.k}><div><span>{row.k}</span><strong>{row.type==='number' ? String(row.v||'').replace(/(.{4})/g,'$1 ').trim() : row.v || '—'}</strong></div><button type="button" disabled={!row.v} aria-label={(lang==='de'?'Kopieren: ':lang==='it'?'Copia: ':'Copy: ')+row.k} onClick={function() { copyCardDetail(row.v,row.copy); }}><span className="card-copy-label">{lang === 'de' ? 'Kopieren' : (lang === 'it' ? 'Copia' : 'Copy')}</span></button></div>; })}
+                    {[{k:lang==='de'?'Kartennummer':XL('Card number'),type:'number',v:selectedCard.number,copy:lang==='de'?'Kartennummer':XL('Card number')},{k:lang==='de'?'Gültig bis':XL('Expiry date'),v:selectedCard.expiry,copy:lang==='de'?'Gültigkeit':XL('Expiry')},{k:'CVV',v:selectedCard.cvv,copy:'CVV'},{k:'IBAN',type:'iban',v:selectedCard.iban,copy:'IBAN'}].map(function(row) { return <div className="card-details-row" key={row.k}><div><span>{row.k}</span><strong>{row.type==='number' ? String(row.v||'').replace(/(.{4})/g,'$1 ').trim() : (row.type==='iban' && row.v ? formatIbanDisplay(row.v) : (row.v || '—'))}</strong></div><button type="button" disabled={!row.v} aria-label={(lang==='de'?'Kopieren: ':lang==='it'?'Copia: ':'Copy: ')+row.k} onClick={function() { copyCardDetail(row.v,row.copy); }}><span className="card-copy-label">{lang === 'de' ? 'Kopieren' : (lang === 'it' ? 'Copia' : 'Copy')}</span></button></div>; })}
                     <p className="card-details-foot">{lang === 'de' ? 'Aus Sicherheitsgründen werden die Daten nach 30 Sekunden ausgeblendet.' : XL('For your security, details are hidden again after 30 seconds.')}</p>
                   </div>
                 )}
@@ -10681,6 +10701,7 @@ function DigitalCard({ holderName = 'ALEX MORGAN', cardNumber, cvv, expiry, iban
 
           {isVirtual ? (
             <>
+              <p className="card-controls-kicker" style={{ margin: '4px 2px -6px' }}>{lang === 'de' ? 'MOBILES BEZAHLEN' : (lang === 'it' ? 'PAGA CON IL TELEFONO' : 'MOBILE PAYMENTS')}</p>
               {(function() {
                 const plat = walletPlatform();
                 const showA = plat !== 'android';
@@ -10718,13 +10739,14 @@ function DigitalCard({ holderName = 'ALEX MORGAN', cardNumber, cvv, expiry, iban
               })()}
               <WalletStatusList email={walletEmail} lang={lang} applePending={walletApplePending} appleAdded={walletAppleAdded} googlePending={walletGooglePending} googleAdded={walletGoogleAdded} onRemove={onWalletRemove} />
 
+              <p className="card-controls-kicker" style={{ margin: '4px 2px -6px' }}>{lang === 'de' ? 'EINSTELLUNGEN' : (lang === 'it' ? 'IMPOSTAZIONI' : 'SETTINGS')}</p>
               <div className="rounded-2xl bg-white p-5 ring-1 ring-border">
                 <div className="flex items-center justify-between mb-1">
                   <div>
                     <h3 className="text-sm font-semibold">{lang === 'de' ? 'Zahlungseinstellungen' : XL('Payment settings')}</h3>
                     <p className="text-[11px] text-slate-500 mt-0.5">{lang === 'de' ? 'Nur virtuelle Karte' : XL('Virtual card only')}</p>
                   </div>
-                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${cardSettings.activated ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>
+                  <span className={`text-xs font-semibold ${cardSettings.activated ? 'text-emerald-700' : 'text-amber-800'}`}>
                     {cardSettings.activated ? tc('active') : tc('inactive')}
                   </span>
                 </div>
@@ -13059,7 +13081,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
         <div className="card-controls-panel space-y-3">
           <div className="card-controls-heading">
             <div><p className="card-controls-kicker">{de ? 'KARTENVERWALTUNG' : XL('CARD MANAGEMENT')}</p><h3>{de ? 'Sicherheit & Limits' : XL('Security & limits')}</h3></div>
-            <span className={'card-controls-state' + (c.frozen ? ' is-frozen' : '')}><i />{c.frozen ? (de ? 'Gesperrt' : XL('Frozen')) : (de ? 'Aktiv' : XL('Active'))}</span>
+            <span className={'card-controls-state' + (c.frozen ? ' is-frozen' : '')}>{c.frozen ? (de ? 'Gesperrt' : XL('Frozen')) : (de ? 'Aktiv' : XL('Active'))}</span>
           </div>
           <button type="button" onClick={toggle} disabled={gBusy} aria-pressed={!!c.frozen}
             className={'fz-btn' + (c.frozen ? ' is-on' : '')}>
