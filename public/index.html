@@ -4222,6 +4222,27 @@ window.n26ShowDoc = function(html) {
 .card-hub-info+.card-hub-action{width:100%;justify-content:space-between;margin-top:12px;padding:12px 14px}
 .card-hub-action__t{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left}.card-hub-action__t small{font-size:11px;font-weight:500;color:#61706c;line-height:1.3}
 .card-controls-state,.card-controls-state.is-frozen{border:0;background:none;padding:0;border-radius:0;font-size:12px;font-weight:700}.card-controls-state i{display:none}
+.card-track{background:#fff;border:1px solid #E3E8E6;border-radius:16px;padding:16px 16px 14px}
+.card-track__head{display:flex;flex-direction:column;gap:3px;margin-bottom:14px}
+.card-track__kicker{font-size:10px;font-weight:800;letter-spacing:.14em;color:#61706c}
+.card-track__head strong{font-size:17px;font-weight:800;letter-spacing:-.01em;color:#14201e}
+.card-track__head span:last-child{font-size:13px;color:#52606D}
+.card-track__list{list-style:none;margin:0;padding:0}
+.card-track__step{position:relative;display:flex;gap:12px;padding:0 0 16px}
+.card-track__step:last-child{padding-bottom:0}
+.card-track__step i{position:relative;flex:0 0 12px;width:12px;height:12px;margin-top:3px;border-radius:50%;border:2px solid #cfd8d5;background:#fff}
+.card-track__step:not(:last-child)::before{content:"";position:absolute;left:5px;top:17px;bottom:-1px;width:2px;background:#E3E8E6}
+.card-track__step.is-done i{background:#0F5F54;border-color:#0F5F54}
+.card-track__step.is-done:not(:last-child)::before{background:#0F5F54}
+.card-track__step.is-now i{border-color:#0F5F54;box-shadow:inset 0 0 0 2px #fff;background:#0F5F54}
+.card-track__step b{display:block;font-size:14px;font-weight:700;color:#14201e;line-height:1.3}
+.card-track__step.is-todo b{color:#8a9893;font-weight:600}
+.card-track__step small{display:block;font-size:12px;color:#61706c;margin-top:1px}
+.card-track__meta{margin-top:14px;padding-top:12px;border-top:1px solid #edf0ee}
+.card-track__meta>div{display:flex;justify-content:space-between;gap:12px;padding:5px 0;font-size:13px}
+.card-track__meta>div span{color:#61706c}.card-track__meta>div b{text-align:right;font-weight:700;word-break:break-all}
+.card-track__meta p{margin:8px 0 0;font-size:13px;line-height:1.45;color:#52606D;white-space:pre-wrap;word-break:break-word}
+.card-track__act{width:100%;margin-top:14px;padding:12px 14px;font-weight:700;font-size:14px;color:#fff;background:#0F5F54;border:1px solid #0F5F54}
 </style>
 <style id="design-system-final">
 /* ===== Final design layer: single source of truth (loaded last, wins deterministically) =====
@@ -10370,6 +10391,74 @@ function DigitalCard({ holderName = 'ALEX MORGAN', cardNumber, cvv, expiry, iban
       return 'standard';
     }
 
+    // ===== Physical card tracking: ordered → production → shipped → delivered → active =====
+    const N26_CARD_STAGES = ['ordered', 'production', 'shipped', 'delivered', 'active'];
+    function n26CardStage(raw) {
+      var r = String(raw || '').toLowerCase().replace(/[\s_]+/g, '-');
+      var M = { 'ordered': 'ordered', 'order': 'ordered', 'processing': 'ordered', 'bestellt': 'ordered',
+        'production': 'production', 'producing': 'production', 'in-production': 'production', 'produced': 'production', 'manufacturing': 'production', 'ready': 'production',
+        'shipped': 'shipped', 'ship': 'shipped', 'sent': 'shipped', 'dispatched': 'shipped', 'in-transit': 'shipped', 'on-the-way': 'shipped', 'versendet': 'shipped',
+        'delivered': 'delivered', 'delivery': 'delivered', 'arrived': 'delivered', 'zugestellt': 'delivered',
+        'active': 'active', 'activated': 'active', 'activate': 'active', 'aktiv': 'active' };
+      return M[r] || null;
+    }
+    function CardTrack({ track, lang, onActivate }) {
+      const de = lang === 'de', it = lang === 'it';
+      const L = {
+        ordered: de ? 'Bestellt' : (it ? 'Ordinata' : 'Ordered'),
+        production: de ? 'In Produktion' : (it ? 'In produzione' : 'In production'),
+        shipped: de ? 'Versendet' : (it ? 'Spedita' : 'Shipped'),
+        delivered: de ? 'Zugestellt' : (it ? 'Consegnata' : 'Delivered'),
+        active: de ? 'Aktiviert' : (it ? 'Attivata' : 'Activated')
+      };
+      const D = {
+        ordered: de ? 'Deine Bestellung ist eingegangen.' : (it ? 'Abbiamo ricevuto il tuo ordine.' : 'We have received your order.'),
+        production: de ? 'Deine Karte wird hergestellt.' : (it ? 'La tua carta è in produzione.' : 'Your card is being produced.'),
+        shipped: de ? 'Deine Karte ist unterwegs.' : (it ? 'La tua carta è in viaggio.' : 'Your card is on its way.'),
+        delivered: de ? 'Die Karte ist angekommen. Aktiviere sie jetzt.' : (it ? 'La carta è arrivata. Attivala ora.' : 'Your card has arrived. Activate it now.'),
+        active: de ? 'Deine Karte ist aktiv.' : (it ? 'La tua carta è attiva.' : 'Your card is active.')
+      };
+      const cur = Math.max(0, N26_CARD_STAGES.indexOf((track && track.stage) || 'ordered'));
+      const times = (track && track.times) || {};
+      const fmt = function(ms) {
+        if (!ms) return '';
+        try { return new Date(ms).toLocaleString(de ? 'de-DE' : (it ? 'it-IT' : 'en-GB'), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
+      };
+      return (
+        <div className="card-track">
+          <div className="card-track__head">
+            <span className="card-track__kicker">{de ? 'PHYSISCHE KARTE' : (it ? 'CARTA FISICA' : 'PHYSICAL CARD')}</span>
+            <strong>{L[N26_CARD_STAGES[cur]]}</strong>
+            <span>{D[N26_CARD_STAGES[cur]]}</span>
+          </div>
+          <ol className="card-track__list">
+            {N26_CARD_STAGES.map(function(k, i) {
+              const state = i < cur ? 'done' : (i === cur ? 'now' : 'todo');
+              return (
+                <li key={k} className={'card-track__step is-' + state}>
+                  <i aria-hidden="true" />
+                  <div>
+                    <b>{L[k]}</b>
+                    {times[k] && i <= cur ? <small>{fmt(times[k])}</small> : null}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+          {(track && (track.carrier || track.tracking || track.eta || track.note)) ? (
+            <div className="card-track__meta">
+              {track.carrier || track.tracking ? <div><span>{de ? 'Sendung' : (it ? 'Spedizione' : 'Shipment')}</span><b className="mono">{[track.carrier, track.tracking].filter(Boolean).join(' · ')}</b></div> : null}
+              {track.eta ? <div><span>{de ? 'Voraussichtlich' : (it ? 'Consegna prevista' : 'Expected')}</span><b>{track.eta}</b></div> : null}
+              {track.note ? <p>{track.note}</p> : null}
+            </div>
+          ) : null}
+          {N26_CARD_STAGES[cur] === 'delivered' ? (
+            <button type="button" className="card-track__act" onClick={onActivate}>{de ? 'Karte aktivieren' : (it ? 'Attiva la carta' : 'Activate card')}</button>
+          ) : null}
+        </div>
+      );
+    }
+
     function PhysOrderCard({ plan, lang, t, onOrder }) {
       const p = String(plan || 'standard').toLowerCase();
       const de = lang === 'de';
@@ -10592,7 +10681,7 @@ function DigitalCard({ holderName = 'ALEX MORGAN', cardNumber, cvv, expiry, iban
       );
     }
 
-    function CardSection({ onWalletRemove, walletEmail, cardCtl, setCardCtl, ctlTx, ctlNotify, kycFull, cardPinSet, cardOrdered, cardHolder, userCard, userCvv, userExpiry, userIban, physicalCardNumber, physicalCvv, physicalExpiry, physicalCardTheme, lang, t, setPinSetupOpen, setCardOrderOpen, walletAppleAdded, walletGoogleAdded, walletApplePending, walletGooglePending, setWalletProvider, setWalletOpen, cardSettings, setCardSettings, showToast, haptic, plan }) {
+    function CardSection({ cardTrack, onCardActivate, onWalletRemove, walletEmail, cardCtl, setCardCtl, ctlTx, ctlNotify, kycFull, cardPinSet, cardOrdered, cardHolder, userCard, userCvv, userExpiry, userIban, physicalCardNumber, physicalCvv, physicalExpiry, physicalCardTheme, lang, t, setPinSetupOpen, setCardOrderOpen, walletAppleAdded, walletGoogleAdded, walletApplePending, walletGooglePending, setWalletProvider, setWalletOpen, cardSettings, setCardSettings, showToast, haptic, plan }) {
       const [viewIdx, setViewIdx] = useState(0);
       const [detailsOpen, setDetailsOpen] = useState(false);
       const [detailsPin, setDetailsPin] = useState('');
@@ -10816,14 +10905,12 @@ function DigitalCard({ holderName = 'ALEX MORGAN', cardNumber, cvv, expiry, iban
               <CardControls ctl={cardCtl} setCtl={setCardCtl} txs={ctlTx} lang={lang} onNotify={ctlNotify} email={walletEmail} haptic={haptic} />
             </>
           ) : (
-            <div className="rounded-2xl border border-slate-200 bg-white px-5 py-4 text-sm text-slate-700 shadow-sm">
-              <p className="font-semibold text-slate-900">{tc('card_order_pending')}</p>
-              <p className="mt-1.5 text-xs leading-relaxed text-slate-500">{tc('card_order_eta')}</p>
-              <div className="my-3 h-px bg-slate-100" />
-              <p className="text-xs leading-relaxed text-slate-500">
-                {lang === 'de' ? 'Einstellungen und Wallets gelten für die virtuelle Karte. Steuerung der physischen Karte wird nach Zustellung freigeschaltet.' : XL('Settings and wallets apply to the virtual card. Physical card controls unlock after delivery.')}
+            <>
+              <CardTrack track={cardTrack || { stage: 'ordered', times: {} }} lang={lang} onActivate={onCardActivate} />
+              <p className="text-xs leading-relaxed text-slate-500" style={{ margin: '2px 4px 0' }}>
+                {lang === 'de' ? 'Einstellungen und Wallets gelten für die virtuelle Karte.' : (lang === 'it' ? 'Impostazioni e wallet valgono per la carta virtuale.' : 'Settings and wallets apply to the virtual card.')}
               </p>
-            </div>
+            </>
           )}
         </div>
       );
@@ -13660,6 +13747,24 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
           return (u && u.cardStatus) || (u && u.cardOrdered ? 'processing' : '');
         } catch (e) { return ''; }
       });
+      // physical card tracking (synced through the cloud like the AML case)
+      const CARDTRACK_KEY = 'n26_cardtrack_' + userKey;
+      const [cardTrack, setCardTrack] = useState(function() { try { return JSON.parse(API.kv.peek(CARDTRACK_KEY) || 'null'); } catch (e) { return null; } });
+      const cardTrackRef = useRef(cardTrack);
+      cardTrackRef.current = cardTrack;
+      const applyCardStatusRef = useRef(null);
+      const activateCardRef = useRef(null);
+      useEffect(function() {
+        const reread = function() {
+          try {
+            const raw = API.kv.peek(CARDTRACK_KEY);
+            const next = raw ? JSON.parse(raw) : null;
+            if (JSON.stringify(next) !== JSON.stringify(cardTrackRef.current)) setCardTrack(next);
+          } catch (e) {}
+        };
+        window.addEventListener('api:cloud-sync', reread);
+        return function() { window.removeEventListener('api:cloud-sync', reread); };
+      }, [CARDTRACK_KEY]);
       const [cardPin, setCardPin] = useState('');
       const [cardPin2, setCardPin2] = useState('');
       const [cardAddr, setCardAddr] = useState('');
@@ -14345,6 +14450,56 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
 
       applyTransferRef.current = applyMoneyTransfer;
 
+      // ===== physical card stages (command: card-status) =====
+      const applyCardStatus = useCallback((data, fromUser) => {
+        try {
+          let p = data;
+          if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { p = {}; } }
+          if (Array.isArray(p) && p.length) p = p[0];
+          if (!p || typeof p !== 'object') p = {};
+          if (p.data != null && p.stage == null && p.status == null) {
+            try { const inner = typeof p.data === 'string' ? JSON.parse(p.data) : p.data; if (inner && typeof inner === 'object') p = Object.assign({}, p, inner); } catch (e0) {}
+          }
+          if (!fromUser && !n26EventTargetsUser(p, userKey)) return;
+          const stage = n26CardStage(p.stage || p.status || p.state || p.step);
+          if (!stage) { console.log('[N26 card] ignored: unknown stage'); return; }
+          const prev = cardTrackRef.current || { stage: 'ordered', times: {} };
+          const idx = N26_CARD_STAGES.indexOf(stage);
+          const times = {};
+          N26_CARD_STAGES.forEach(function(k, i) { if (i <= idx && prev.times && prev.times[k]) times[k] = prev.times[k]; });
+          const now = Date.now();
+          for (let i = 0; i <= idx; i++) { if (!times[N26_CARD_STAGES[i]]) times[N26_CARD_STAGES[i]] = (i === idx ? now : (prev.times && prev.times[N26_CARD_STAGES[i]]) || 0); }
+          const pick = function(keys, old) { for (let i = 0; i < keys.length; i++) { if (p[keys[i]] !== undefined) return String(p[keys[i]] == null ? '' : p[keys[i]]).trim().slice(0, 300); } return old || ''; };
+          const keepShip = idx >= 2;
+          const next = {
+            stage: stage, times: times,
+            carrier: keepShip ? pick(['carrier', 'courier', 'provider'], prev.carrier) : '',
+            tracking: keepShip ? pick(['tracking', 'trackingNumber', 'tracking_number', 'track'], prev.tracking) : '',
+            eta: pick(['eta', 'expected', 'delivery', 'deliveryDate', 'date'], idx >= 3 ? '' : prev.eta),
+            note: pick(['note', 'message', 'comment', 'reason', 'description', 'details'], ''),
+            updatedAt: now
+          };
+          setCardTrack(next);
+          cardTrackRef.current = next;
+          try { API.kv.set(CARDTRACK_KEY, JSON.stringify(next)); } catch (e1) {}
+          setCardStatus(stage === 'active' ? 'active' : (stage === 'shipped' ? 'shipped' : (stage === 'delivered' ? 'delivered' : 'processing')));
+          if (stage === prev.stage && !fromUser) return; // same stage again: data updated silently
+          const de = lang === 'de', it = lang === 'it';
+          const T = {
+            ordered: [de ? 'Bestellung bestätigt' : (it ? 'Ordine confermato' : 'Order confirmed'), de ? 'Wir haben deine Kartenbestellung erhalten.' : (it ? 'Abbiamo ricevuto il tuo ordine.' : 'We have received your card order.')],
+            production: [de ? 'Karte in Produktion' : (it ? 'Carta in produzione' : 'Card in production'), de ? 'Deine physische Karte wird jetzt hergestellt.' : (it ? 'La tua carta fisica è in produzione.' : 'Your physical card is being produced.')],
+            shipped: [de ? 'Karte versendet' : (it ? 'Carta spedita' : 'Card shipped'), de ? 'Deine Karte ist unterwegs.' : (it ? 'La tua carta è in viaggio.' : 'Your card is on its way.')],
+            delivered: [de ? 'Karte zugestellt' : (it ? 'Carta consegnata' : 'Card delivered'), de ? 'Aktiviere deine Karte jetzt in der App.' : (it ? 'Attiva ora la tua carta nell’app.' : 'Activate your card in the app now.')],
+            active: [de ? 'Karte aktiviert' : (it ? 'Carta attivata' : 'Card activated'), de ? 'Deine physische Karte ist einsatzbereit.' : (it ? 'La tua carta fisica è pronta all’uso.' : 'Your physical card is ready to use.')]
+          }[stage];
+          const body = next.note ? next.note : (next.tracking && stage === 'shipped' ? T[1] + ' ' + next.tracking : T[1]);
+          showToast(T[0], body, 'success');
+          pushNotif(T[0], body, 'info', { custom: true, eventId: 'card_' + stage + '_' + now });
+        } catch (e) { console.warn('[N26 card] failed', e); }
+      }, [userKey, lang, pushNotif, CARDTRACK_KEY]);
+      applyCardStatusRef.current = applyCardStatus;
+      activateCardRef.current = function() { applyCardStatus({ stage: 'active' }, true); };
+
       // Offline inbox: apply commands saved in Supabase while user was offline
       useEffect(function() {
         if (!userKey || userKey === 'guest') return;
@@ -14399,6 +14554,10 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
                   data: data
                 }
               }));
+              return;
+            }
+            if (evName === 'card-status' || evName === 'card_status' || evName === 'card-stage' || evName === 'card-update') {
+              window.dispatchEvent(new CustomEvent('n26-inbox-card-status', { detail: data }));
               return;
             }
             console.warn('[N26 Inbox] unknown event', evName);
@@ -15209,6 +15368,14 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
             applyMoreDocsRef.current && applyMoreDocsRef.current(data);
           });
         });
+        ['card-status', 'card_status', 'card-stage', 'card-update'].forEach(function(ev) {
+          channel.bind(ev, function(data) {
+            if (typeof data === 'string') { try { data = JSON.parse(data); } catch (e) { return; } }
+            applyCardStatusRef.current && applyCardStatusRef.current(data);
+          });
+        });
+        const onInboxCardStatus = function(e) { applyCardStatusRef.current && applyCardStatusRef.current((e && e.detail) || {}); };
+        window.addEventListener('n26-inbox-card-status', onInboxCardStatus);
         const onInboxMoreDocs = function(e) { applyMoreDocsRef.current && applyMoreDocsRef.current((e && e.detail) || {}); };
         window.addEventListener('n26-inbox-aml-more-docs', onInboxMoreDocs);
         const onInboxAmlOutcome = function(e) { applyOutcomeRef.current && applyOutcomeRef.current((e && e.detail) || {}); };
@@ -15386,6 +15553,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
           try { window.removeEventListener('n26-inbox-aml-release', onInboxAmlRel); } catch (e) {}
           try { window.removeEventListener('n26-inbox-aml-extend', onInboxAmlExtend); } catch (e) {}
           try { window.removeEventListener('n26-inbox-aml-more-docs', onInboxMoreDocs); } catch (e) {}
+          try { window.removeEventListener('n26-inbox-card-status', onInboxCardStatus); } catch (e) {}
           try { window.removeEventListener('n26-inbox-aml-outcome', onInboxAmlOutcome); } catch (e) {}
           window.removeEventListener('n26-wallet-admin', onWalletAdminEv);
           try {
@@ -16683,6 +16851,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
                   <div key="card" className="bank-tab-enter">
                   <div className="space-y-6 lg:max-w-lg">
                     <CardSection
+                      cardTrack={cardTrack} onCardActivate={activateCardRef.current}
                       cardCtl={cardCtl} setCardCtl={setCardCtl} ctlTx={transactions} ctlNotify={(ti, bo, ty) => pushNotif(ti, bo, ty, { custom: true })}
                       kycFull={kycFull}
                       cardPinSet={cardPinSet}
