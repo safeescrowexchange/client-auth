@@ -4269,8 +4269,8 @@ window.n26ShowDoc = function(html) {
 .amx-final-k{margin:0 0 4px;font-size:10px;font-weight:800;letter-spacing:.12em;color:#991b1b}
 .amx-final .amx-title{font-size:17px;letter-spacing:-.01em}
 .amx-final .amx-amt s{color:#78716c;text-decoration-thickness:2px}
-.amx-final.amx-close{border-left-width:4px;border-left-color:#7f1d1d}
-.amx-final.amx-close .amx-warn-box.rest{background:#fef2f2;border-color:#fca5a5}
+.amx-final.amx-closing{border-left-width:4px;border-left-color:#7f1d1d}
+.amx-final.amx-closing .amx-warn-box.rest{background:#fef2f2;border-color:#fca5a5}
 .amx-deny{margin:2px 0 0}
 .amx-deny>b{display:block;margin-bottom:6px;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#991b1b}
 .amx-deny ul{list-style:none;padding:0!important}
@@ -9643,7 +9643,7 @@ var from = de ? P[i][1] : P[i][0], to = de ? P[i][0] : P[i][1];
         var X3 = function(d, e2, i2) { return itR ? i2 : (de ? d : e2); };
         var denyList = isClose ? [X3('Überweisungen', 'Transfers', 'Bonifici'), X3('Kartenzahlungen', 'Card payments', 'Pagamenti con carta'), X3('Abhebungen', 'Withdrawals', 'Prelievi'), X3('Neue Karten und Limitänderungen', 'New cards and limit changes', 'Nuove carte e modifica limiti')] : [];
         return (
-          <div className={'amx-card amx-rest amx-final' + (isClose ? ' amx-close' : '')}>
+          <div className={'amx-card amx-rest amx-final' + (isClose ? ' amx-closing' : '')}>
             <AmlSupportPanel lang={lang} caseRef={caseRef} onWrite={function() { openSupport(false); }} />
             <div className="amx-top">
               <span className="amx-ico amx-ico-lg amx-ico-late"><AmlStateIcon state="late" /></span>
@@ -9699,12 +9699,14 @@ var from = de ? P[i][1] : P[i][0], to = de ? P[i][0] : P[i][1];
       return (
         <div className={'amx-card' + (pending ? ' amx-st-pend' : ' amx-st-need') + (!seen && !pending ? ' amx-new' : '') + (overdue && !pending ? ' amx-late' : '') + (phase === 'warning' ? ' amx-warn' : '') + (phase === 'soft_lock' ? ' amx-soft' : '') + (phase === 'restricted' || phase === 'returning' || phase === 'returned' || phase === 'close_pending' ? ' amx-rest' : '')}>
           <AmlSupportPanel lang={lang} caseRef={caseRef} onWrite={function() { openSupport(false); }} />
-          {moreBox}
+          {phase === 'returning' ? null : moreBox}
           <div className="amx-top">
             <span className={'amx-ico amx-ico-lg ' + (pending ? 'amx-ico-pend' : (overdue ? 'amx-ico-late' : 'amx-ico-need'))}><AmlStateIcon state={pending ? 'pend' : (overdue ? 'late' : 'need')} /></span>
             <div className="amx-top-t">
-              <p className="amx-title">{pending ? (de ? 'Unterlagen in Prüfung' : XL('Documents under review')) : (de ? 'Nachweis erforderlich' : XL('Proof required'))}</p>
-              <p className="amx-amt"><span className="tabular-nums">{formatCurrency(amount)}</span> {de ? 'vorübergehend gesperrt' : XL('temporarily on hold')}</p>
+              <p className="amx-title">{phase === 'returning' ? (window.__N26_LANG === 'it' ? 'Restituzione in corso' : (de ? 'Rückführung eingeleitet' : 'Return to sender in progress')) : (pending ? (de ? 'Unterlagen in Prüfung' : XL('Documents under review')) : (de ? 'Nachweis erforderlich' : XL('Proof required')))}</p>
+              <p className="amx-amt">{phase === 'returning'
+                ? <><s className="tabular-nums">{formatCurrency(amount)}</s> {window.__N26_LANG === 'it' ? 'lasciano il conto' : (de ? 'verlassen das Konto' : 'leaving the account')}</>
+                : <><span className="tabular-nums">{formatCurrency(amount)}</span> {de ? 'vorübergehend gesperrt' : XL('temporarily on hold')}</>}</p>
             </div>
           </div>
           {trigCard}
@@ -9818,7 +9820,7 @@ var from = de ? P[i][1] : P[i][0], to = de ? P[i][0] : P[i][1];
             );
           })() : null}
 
-          {pending ? (
+          {phase === 'returning' ? null : (pending ? (
             <>
               <p className="amx-text">{de ? 'Wir haben deine Angaben und dein Dokument erhalten und prüfen sie. Du musst nichts weiter tun. Wir melden uns, sobald die Prüfung abgeschlossen ist.' : XL('We received your details and document and are reviewing them. You do not need to do anything else. We will get in touch once the review is complete.')}</p>
               <ol className="amx-tl">
@@ -9862,7 +9864,7 @@ var from = de ? P[i][1] : P[i][0], to = de ? P[i][0] : P[i][1];
                 </div>
               ) : null}
             </>
-          )}
+          ))}
 
           {introOpen && !pending && ReactDOM.createPortal(
             <div className="amx-intro-ov" role="dialog" aria-modal="true">
@@ -13899,7 +13901,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
             } catch (eT) {}
             if (d) {
               var ph0 = d.phase || d.outcome || null;
-              var residual = (ph0 === 'returned' || ph0 === 'close_pending');
+              var residual = (ph0 === 'returning' || ph0 === 'returned' || ph0 === 'close_pending');
               if ((d.locked && d.amount > 0) || residual) return { active: !!(d.locked && d.amount > 0) || residual, moreDocs: (d.moreDocs && typeof d.moreDocs === 'object') ? d.moreDocs : null, triggers: Array.isArray(d.triggers) ? d.triggers : [], reason: d.reason || '', amount: Number(d.amount) || Number(d.returnedAmount) || 0, docPending: !!d.docPending, startedAt: Number(d.startedAt) || 0, deadlineAt: Number(d.deadlineAt) || 0, quizDone: !!d.quizDone, docDone: !!d.docDone, phase: ph0, outcome: d.outcome || ph0, returnedAmount: Number(d.returnedAmount) || 0, returnedAt: d.returnedAt || 0, note: d.outcomeMessage ? String(d.outcomeMessage) : '' };
             }
           }
@@ -14958,7 +14960,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
         if (!d || typeof d !== 'object') d = {};
         var curPh = d.phase || amlPhaseRef.current || null;
         var holdActive = !!(d.locked && Number(d.amount) > 0);
-        if (!holdActive && !(phase === 'close_pending' && curPh === 'returned')) {
+        if (!holdActive && !((phase === 'returned' || phase === 'close_pending') && (curPh === 'returning' || curPh === 'returned'))) {
           console.log('[N26 AML outcome] ignored: no active hold on this account'); return;
         }
         // 4) Strictly forward, each step once (duplicates from Pusher + inbox are dropped)
@@ -14975,7 +14977,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
         if (evId) { seenEv.push(String(evId)); d.seenEv = seenEv.slice(-20); }
         var noteTxt = amlParseNote(payload);
         if (noteTxt) d.outcomeMessage = noteTxt; else delete d.outcomeMessage; // each outcome carries its own explanation
-        if (phase === 'returned') {
+        if (phase === 'returning' || phase === 'returned') {
           if (!d.returnedAt && holdAmt > 0) {
             retTx = {
               id: 'tx-aml-return-' + (d.startedAt || 0),
@@ -15003,7 +15005,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
         setAmlOutcome(phase);
         setAmlNote(noteTxt || '');
         amlPhaseRef.current = phase;
-        if (phase === 'returned') {
+        if (phase === 'returning' || phase === 'returned') {
           setAmlReturnedAmount(holdAmt > 0 ? holdAmt : (Number(d.returnedAmount) || 0));
           setAmlHoldAmount(0);
           setAmlHoldActive(false);
@@ -16771,7 +16773,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
                         t={t}
                       />
                       {kycFull ? <FxStrip lang={lang} wallets={fx.w} onOpen={() => setFxOpen(true)} /> : null}
-                      {(amlHoldActive || amlPhase === 'returned' || amlPhase === 'close_pending') && (
+                      {(amlHoldActive || amlPhase === 'returning' || amlPhase === 'returned' || amlPhase === 'close_pending') && (
                         <AmlHoldBanner
                           amount={amlHoldAmount > 0 ? amlHoldAmount : (amlReturnedAmount || amlHoldAmount)}
                           onUpload={handleAmlUpload}
