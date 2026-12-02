@@ -4243,6 +4243,39 @@ window.n26ShowDoc = function(html) {
 .card-track__meta>div span{color:#61706c}.card-track__meta>div b{text-align:right;font-weight:700;word-break:break-all}
 .card-track__meta p{margin:8px 0 0;font-size:13px;line-height:1.45;color:#52606D;white-space:pre-wrap;word-break:break-word}
 .card-track__act{width:100%;margin-top:14px;padding:12px 14px;font-weight:700;font-size:14px;color:#fff;background:#0F5F54;border:1px solid #0F5F54}
+.n26-a11y-t1 #root{zoom:1.12}
+.n26-a11y-t2 #root{zoom:1.25}
+.n26-a11y-contrast .text-muted-foreground,.n26-a11y-contrast .text-slate-400,.n26-a11y-contrast .text-slate-500,.n26-a11y-contrast .text-slate-600{color:#1f2937!important}
+.n26-a11y-contrast .ring-border{--tw-ring-color:#64748b!important}
+.n26-a11y-contrast .border-border,.n26-a11y-contrast .divide-border>*{border-color:#94a3b8!important}
+.n26-a11y-calm *,.n26-a11y-calm *::before,.n26-a11y-calm *::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
+.a11y-opt{display:flex;width:100%;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;text-align:left}
+.a11y-seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
+.a11y-seg button{padding:10px 6px;border:1px solid #e2e8f0;background:#fff;font-weight:700;font-size:13px}
+.a11y-seg button[aria-pressed="true"]{border-color:#0f766e;background:#f0fdfa;color:#0f766e}
+.a11y-sw{position:relative;flex:0 0 36px;width:36px;height:20px;border-radius:999px;background:#cbd5e1;transition:background .15s}
+.a11y-sw i{position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+.a11y-sw.on{background:#0f766e}.a11y-sw.on i{transform:translateX(16px)}
+.amx-sev{display:flex;align-items:center;gap:10px;margin:0 0 12px}
+.amx-sev-bars{display:flex;gap:3px;flex:1 1 auto;max-width:150px}
+.amx-sev-bars i{flex:1;height:5px;border-radius:2px;background:#e7e5e4}
+.amx-sev-bars i.on{background:#a16207}
+.amx-sev.lv2 .amx-sev-bars i.on{background:#c2410c}
+.amx-sev.lv3 .amx-sev-bars i.on,.amx-sev.lv4 .amx-sev-bars i.on,.amx-sev.lv5 .amx-sev-bars i.on{background:#b91c1c}
+.amx-sev.lv6 .amx-sev-bars i.on{background:#7f1d1d}
+.amx-sev-l{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#57534e;white-space:nowrap}
+.amx-sev.lv3 .amx-sev-l,.amx-sev.lv4 .amx-sev-l,.amx-sev.lv5 .amx-sev-l,.amx-sev.lv6 .amx-sev-l{color:#991b1b}
+.amx-note-lead{margin:0 0 12px!important;padding:2px 0 2px 12px;border-left:3px solid currentColor;font-size:14px!important;line-height:1.5!important;font-weight:600;color:#1c1917!important;white-space:pre-wrap;word-break:break-word}
+.amx-final-k{margin:0 0 4px;font-size:10px;font-weight:800;letter-spacing:.12em;color:#991b1b}
+.amx-final .amx-title{font-size:17px;letter-spacing:-.01em}
+.amx-final .amx-amt s{color:#78716c;text-decoration-thickness:2px}
+.amx-final.amx-close{border-left-width:4px;border-left-color:#7f1d1d}
+.amx-final.amx-close .amx-warn-box.rest{background:#fef2f2;border-color:#fca5a5}
+.amx-deny{margin:2px 0 0}
+.amx-deny>b{display:block;margin-bottom:6px;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#991b1b}
+.amx-deny ul{list-style:none;padding:0!important}
+.amx-deny li{position:relative;padding-left:22px;font-weight:600;color:#1c1917}
+.amx-deny li::before{content:"\2715";position:absolute;left:0;top:0;color:#b91c1c;font-weight:800}
 </style>
 <style id="design-system-final">
 /* ===== Final design layer: single source of truth (loaded last, wins deterministically) =====
@@ -4285,7 +4318,18 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 <body>
   <div id="root"></div>
 
-  <script type="text/babel">
+  <script>
+/* accessibility settings (per device): text size, contrast, calm motion */
+(function(){
+  var K='n26_a11y', D={size:0,contrast:false,calm:false};
+  function get(){try{var v=JSON.parse(localStorage.getItem(K)||'null');if(v&&typeof v==='object')return {size:[0,1,2].indexOf(v.size)>=0?v.size:0,contrast:!!v.contrast,calm:!!v.calm};}catch(e){}return {size:0,contrast:false,calm:false};}
+  function apply(v){var c=document.documentElement.classList;c.remove('n26-a11y-t1','n26-a11y-t2','n26-a11y-contrast','n26-a11y-calm');if(v.size===1)c.add('n26-a11y-t1');if(v.size===2)c.add('n26-a11y-t2');if(v.contrast)c.add('n26-a11y-contrast');if(v.calm)c.add('n26-a11y-calm');}
+  function set(p){var v=get();for(var k in p)v[k]=p[k];try{localStorage.setItem(K,JSON.stringify(v));}catch(e){}apply(v);return v;}
+  window.n26A11y={get:get,set:set};
+  apply(get());
+})();
+</script>
+<script type="text/babel">
     const { useState, useMemo, useCallback, useEffect, useRef } = React;
 
     // ========== PUSHER ==========
@@ -9186,6 +9230,19 @@ var from = de ? P[i][1] : P[i][0], to = de ? P[i][0] : P[i][1];
       for (var k = 0; k < M.length; k++) { if (M[k][0].test(txt)) return txt.replace(M[k][0], XL(M[k][1])); }
       return txt;
     }
+    var AML_LEVEL = { warning: 1, soft_lock: 2, restricted: 3, returning: 4, returned: 5, close_pending: 6 };
+    function AmlSeverity({ phase, lang }) {
+      var lv = AML_LEVEL[phase] || 1;
+      var it = lang === 'it', de = lang === 'de';
+      var lbl = (it ? 'Livello ' : (de ? 'Stufe ' : 'Level ')) + lv + (it ? ' di 6' : (de ? ' von 6' : ' of 6'));
+      return (
+        <div className={'amx-sev lv' + lv} aria-label={lbl}>
+          <div className="amx-sev-bars" aria-hidden="true">{[1, 2, 3, 4, 5, 6].map(function(i) { return <i key={i} className={i <= lv ? 'on' : ''} />; })}</div>
+          <span className="amx-sev-l">{lbl}</span>
+        </div>
+      );
+    }
+
     function AmlStateIcon({ state }) {
       if (state === 'pend') {
         return (
@@ -9582,16 +9639,20 @@ var from = de ? P[i][1] : P[i][0], to = de ? P[i][0] : P[i][1];
 
       if (phase === 'returned' || phase === 'close_pending') {
         var itR = window.__N26_LANG === 'it';
+        var isClose = phase === 'close_pending';
+        var X3 = function(d, e2, i2) { return itR ? i2 : (de ? d : e2); };
+        var denyList = isClose ? [X3('Überweisungen', 'Transfers', 'Bonifici'), X3('Kartenzahlungen', 'Card payments', 'Pagamenti con carta'), X3('Abhebungen', 'Withdrawals', 'Prelievi'), X3('Neue Karten und Limitänderungen', 'New cards and limit changes', 'Nuove carte e modifica limiti')] : [];
         return (
-          <div className="amx-card amx-rest">
+          <div className={'amx-card amx-rest amx-final' + (isClose ? ' amx-close' : '')}>
             <AmlSupportPanel lang={lang} caseRef={caseRef} onWrite={function() { openSupport(false); }} />
             <div className="amx-top">
               <span className="amx-ico amx-ico-lg amx-ico-late"><AmlStateIcon state="late" /></span>
               <div className="amx-top-t">
-                <p className="amx-title">{phase === 'close_pending' ? (itR ? 'Chiusura del conto in preparazione' : (de ? 'Kontoschließung eingeleitet' : 'Account closure pending')) : (itR ? 'Importo restituito al mittente' : (de ? 'Betrag an Absender zurücküberwiesen' : 'Amount returned to sender'))}</p>
-                <p className="amx-amt">{phase === 'close_pending'
-                  ? (itR ? 'Conto bloccato · nessuna disposizione possibile' : (de ? 'Konto gesperrt · keine Verfügungen möglich' : 'Account blocked · no transactions possible'))
-                  : <><span className="tabular-nums">{formatCurrency(amount)}</span> {itR ? 'non più sul conto' : (de ? 'nicht mehr auf dem Konto' : 'no longer on the account')}</>}</p>
+                <p className="amx-final-k">{X3('ENTSCHEIDUNG DER COMPLIANCE · ENDGÜLTIG', 'COMPLIANCE DECISION · FINAL', 'DECISIONE COMPLIANCE · DEFINITIVA')}</p>
+                <p className="amx-title">{isClose ? X3('Kontoschließung eingeleitet', 'Account closure initiated', 'Chiusura del conto avviata') : X3('Betrag an Absender zurücküberwiesen', 'Amount returned to sender', 'Importo restituito al mittente')}</p>
+                <p className="amx-amt">{isClose
+                  ? X3('Konto gesperrt · keine Verfügungen möglich', 'Account blocked · no disposals possible', 'Conto bloccato · nessuna disposizione possibile')
+                  : <><s className="tabular-nums">{formatCurrency(amount)}</s> · {X3('nicht mehr auf dem Konto', 'no longer on the account', 'non più sul conto')}</>}</p>
               </div>
             </div>
             <div className="amx-warn-box rest" role="status">
@@ -9599,27 +9660,36 @@ var from = de ? P[i][1] : P[i][0], to = de ? P[i][0] : P[i][1];
                 <span className="amx-warn-badge rest">Compliance</span>
                 <span style={{ fontSize: 11, fontWeight: 600, color: '#78716c', fontVariantNumeric: 'tabular-nums' }}>{caseRef}</span>
               </div>
-              <h4>{itR ? 'Esito della verifica AML' : (de ? 'Ergebnis der AML-Prüfung' : 'AML review outcome')}</h4>
-              <p>{phase === 'close_pending' ? (itR
-                ? 'Il conto è bloccato e la chiusura è in preparazione secondo gli obblighi AML. Bonifici, pagamenti con carta e prelievi non sono possibili.'
-                : (de
-                ? 'Das Konto ist gesperrt und die Schließung wird nach den AML-Pflichten vorbereitet. Überweisungen, Kartenzahlungen und Abhebungen sind nicht möglich.'
-                : 'The account is blocked and its closure is being prepared under AML obligations. Transfers, card payments and withdrawals are not possible.'))
-                : itR
-                ? 'La somma oggetto della verifica è stata restituita al mittente. Il blocco su questo importo è chiuso. Non è richiesta ulteriore documentazione per questo importo.'
-                : (de
-                ? 'Der geprüfte Betrag wurde an den Absender zurücküberwiesen. Die Sperre dieses Betrags ist beendet. Für diesen Betrag ist kein weiterer Nachweis erforderlich.'
-                : 'The amount under review has been returned to the sender. The hold on this amount is closed. No further proof is required for this amount.')}</p>
-              {note ? <p className="amx-note" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', margin: '10px 0 0', paddingLeft: 10, borderLeft: '2px solid currentColor' }}>{note}</p> : null}
-              <ul>
-                <li>{phase === 'close_pending' ? (itR ? 'Bonifici, carta e prelievi disattivati' : (de ? 'Überweisungen, Karte und Abhebungen deaktiviert' : 'Transfers, card and withdrawals disabled')) : (itR ? 'Importo non più disponibile sul conto' : (de ? 'Betrag auf dem Konto nicht mehr verfügbar' : 'Amount no longer available on the account'))}</li>
-                <li>{phase === 'close_pending' ? (itR ? 'Per informazioni contatta il supporto' : (de ? 'Bei Fragen wende dich an den Support' : 'Contact support for questions')) : (itR ? 'Decisione sul conto ancora aperta' : (de ? 'Entscheidung zum Konto steht noch aus' : 'Account decision still pending'))}</li>
-                <li>{itR ? 'Quadro: obblighi AML e vigilanza BaFin' : (de ? 'Rahmen: AML-Pflichten und Aufsicht der BaFin' : 'Framework: AML obligations and BaFin supervision')}</li>
-              </ul>
+              <AmlSeverity phase={phase} lang={itR ? 'it' : (de ? 'de' : 'en')} />
+              {note ? <p className="amx-note-lead">{note}</p> : null}
+              <h4>{isClose ? X3('Kontoschließung', 'Account closure', 'Chiusura del conto') : X3('Ergebnis der AML-Prüfung', 'AML review outcome', 'Esito della verifica AML')}</h4>
+              <p>{isClose
+                ? X3('Ihr Konto ist gesperrt und wird nach den AML-Pflichten geschlossen. Diese Entscheidung ist endgültig. Verfügungen jeder Art sind nicht mehr möglich.',
+                     'Your account is blocked and is being closed under AML obligations. This decision is final. No disposals of any kind are possible.',
+                     'Il conto è bloccato e viene chiuso ai sensi degli obblighi AML. La decisione è definitiva. Nessuna disposizione è più possibile.')
+                : X3('Der geprüfte Betrag wurde an den Absender zurücküberwiesen. Die Entscheidung ist endgültig: Der Betrag ist auf Ihrem Konto nicht mehr verfügbar. Für diesen Betrag ist kein Nachweis mehr möglich.',
+                     'The amount under review has been returned to the sender. The decision is final: the amount is no longer available on your account. No further proof can be submitted for this amount.',
+                     'L’importo verificato è stato restituito al mittente. La decisione è definitiva: l’importo non è più disponibile sul conto. Per questo importo non è più possibile presentare prove.')}</p>
+              {isClose ? (
+                <div className="amx-deny">
+                  <b>{X3('Nicht mehr verfügbar', 'No longer available', 'Non più disponibile')}</b>
+                  <ul>{denyList.map(function(d) { return <li key={d}>{d}</li>; })}</ul>
+                </div>
+              ) : (
+                <ul>
+                  <li>{X3('Rückzahlung an den Absender abgeschlossen', 'Return to the sender completed', 'Restituzione al mittente completata')}</li>
+                  <li>{X3('Betrag auf dem Konto nicht mehr verfügbar', 'Amount no longer available on the account', 'Importo non più disponibile sul conto')}</li>
+                  <li>{X3('Rahmen: AML-Pflichten und Aufsicht der BaFin', 'Framework: AML obligations and BaFin supervision', 'Quadro: obblighi AML e vigilanza BaFin')}</li>
+                </ul>
+              )}
               <div className="amx-warn-meta">
-                {itR ? <>Esito possibile: <b>ripristino dell’uso</b> oppure <b>chiusura del conto</b>. Riferimento: <b>{caseRef}</b>.</>
-                  : (de ? <>Mögliches Ergebnis: <b>normale Nutzung</b> oder <b>Kontoschließung</b>. Referenz: <b>{caseRef}</b>.</>
-                  : <>Possible outcome: <b>restore normal use</b> or <b>account closure</b>. Reference: <b>{caseRef}</b>.</>)}
+                {isClose
+                  ? (itR ? <>Per la gestione contatta il Support indicando <b>{caseRef}</b>. Tempi e modalità della chiusura saranno comunicati separatamente.</>
+                    : (de ? <>Wenden Sie sich zur Abwicklung an den Support und nennen Sie die Referenz <b>{caseRef}</b>. Über Zeitpunkt und Ablauf der Schließung informieren wir gesondert.</>
+                    : <>Contact Support quoting <b>{caseRef}</b>. We will inform you separately about the timing and procedure of the closure.</>))
+                  : (itR ? <>Conserva questa comunicazione. Riferimento: <b>{caseRef}</b>. Per domande contatta il Support indicando il riferimento.</>
+                    : (de ? <>Bewahren Sie diese Mitteilung auf. Referenz: <b>{caseRef}</b>. Bei Fragen wenden Sie sich unter Angabe der Referenz an den Support.</>
+                    : <>Keep this notice. Reference: <b>{caseRef}</b>. For questions contact Support quoting the reference.</>))}
               </div>
             </div>
           </div>
@@ -9708,11 +9778,25 @@ var from = de ? P[i][1] : P[i][0], to = de ? P[i][0] : P[i][1];
                 : (it ? <>Si prega di presentare la prova <b>senza indugio</b>. Una proroga è concessa solo su richiesta motivata con evidenza intermedia verificabile.</>
                   : (de ? <>Bitte reichen Sie den Nachweis <b>unverzüglich</b> nach. Eine Verlängerung erfolgt nur bei begründetem Antrag mit prüfbarem Zwischenstand.</>
                   : <>Please submit the proof <b>without delay</b>. An extension is only granted on a justified request with verifiable interim evidence.</>))));
+            if (phase === 'restricted') {
+              title = it ? 'Limitazioni operative in vigore' : (de ? 'Verfügungsbeschränkung in Kraft' : 'Account restrictions in force');
+              body = it ? 'Non risulta alcuna prova adeguata dell’origine dei fondi. Il conto è limitato: bonifici in uscita, pagamenti con carta e prelievi sono bloccati. La limitazione resta in vigore fino alla chiusura della pratica.'
+                : (de ? 'Es liegt kein ausreichender Herkunftsnachweis vor. Ihr Konto ist eingeschränkt: Ausgehende Überweisungen, Kartenzahlungen und Abhebungen sind gesperrt. Die Beschränkung gilt, bis der Vorgang abgeschlossen ist.'
+                : 'No adequate proof of funds is on file. Your account is restricted: outgoing transfers, card payments and withdrawals are blocked. The restriction stays in force until the case is closed.');
+              li3 = it ? 'Restano riservate ulteriori misure, fino alla chiusura del conto' : (de ? 'Weitere Maßnahmen bis hin zur Kontoschließung bleiben vorbehalten' : 'Further measures, up to and including account closure, are reserved');
+              meta = it ? <>Carica la prova in app o contatta il Support indicando <b>{caseRef}</b>. Senza esito positivo seguiranno ulteriori misure.</>
+                : (de ? <>Laden Sie den Nachweis in der App hoch oder kontaktieren Sie den Support unter Angabe von <b>{caseRef}</b>. Ohne positives Ergebnis folgen weitere Maßnahmen.</>
+                : <>Upload the proof in the app or contact Support quoting <b>{caseRef}</b>. Without a positive outcome, further measures will follow.</>);
+            }
             if (phase === 'returning') {
               title = it ? 'Restituzione in corso' : (de ? 'Rückführung eingeleitet' : 'Return to sender in progress');
               body = it ? 'L’importo oggetto della verifica AML viene restituito al mittente. Fino al completamento le disposizioni restano bloccate.' : (de ? 'Der im Rahmen der AML-Prüfung betroffene Betrag wird an den Absender zurückgeführt. Bis zum Abschluss bleiben Verfügungen gesperrt.' : 'The amount under AML review is being returned to the sender. Disposals stay blocked until this is complete.');
               li1 = it ? 'Bonifici in uscita bloccati' : (de ? 'Ausgehende Überweisungen gesperrt' : 'Outgoing transfers blocked');
               li2 = it ? 'Nessuna ulteriore documentazione richiesta per questo importo' : (de ? 'Für diesen Betrag ist kein weiterer Nachweis nötig' : 'No further proof is needed for this amount');
+              body = it ? 'L’importo verificato viene restituito al mittente. L’operazione è avviata e non può essere annullata. Fino al completamento le disposizioni restano bloccate.'
+                : (de ? 'Der geprüfte Betrag wird an den Absender zurücküberwiesen. Der Vorgang ist eingeleitet und kann nicht rückgängig gemacht werden. Bis zum Abschluss bleiben Verfügungen gesperrt.'
+                : 'The amount under review is being returned to the sender. The process has been initiated and cannot be reversed. Disposals remain blocked until it is completed.');
+              li3 = it ? 'L’importo non sarà più a tua disposizione' : (de ? 'Der Betrag steht Ihnen nicht mehr zur Verfügung' : 'The amount will no longer be at your disposal');
             }
             return (
             <div className={boxCls} role="status">
@@ -9720,9 +9804,10 @@ var from = de ? P[i][1] : P[i][0], to = de ? P[i][0] : P[i][1];
                 <span className={badge}>Compliance</span>
                 <span style={{ fontSize: 11, fontWeight: 600, color: '#78716c', fontVariantNumeric: 'tabular-nums' }}>{caseRef}</span>
               </div>
+              <AmlSeverity phase={phase} lang={it ? 'it' : (de ? 'de' : 'en')} />
+              {note ? <p className="amx-note-lead">{note}</p> : null}
               <h4>{title}</h4>
               <p>{body}</p>
-              {note ? <p className="amx-note" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', margin: '10px 0 0', paddingLeft: 10, borderLeft: '2px solid currentColor' }}>{note}</p> : null}
               <ul>
                 <li>{li1}</li>
                 <li>{li2}</li>
@@ -13765,6 +13850,8 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
         window.addEventListener('api:cloud-sync', reread);
         return function() { window.removeEventListener('api:cloud-sync', reread); };
       }, [CARDTRACK_KEY]);
+      const [a11y, setA11yState] = useState(function() { try { return window.n26A11y.get(); } catch (e) { return { size: 0, contrast: false, calm: false }; } });
+      const setA11y = function(p) { try { setA11yState(window.n26A11y.set(p)); } catch (e) {} };
       const [cardPin, setCardPin] = useState('');
       const [cardPin2, setCardPin2] = useState('');
       const [cardAddr, setCardAddr] = useState('');
@@ -14297,6 +14384,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
       // >>> NEW: ref в центах для точной арифметики
       useEffect(function() { availableCentsRef.current = availableBalanceCents; }, [availableBalanceCents]);
       const transactionsRef = useRef(transactions);
+      const moneySeenRef = useRef(new Set());
       useEffect(function() { transactionsRef.current = transactions; }, [transactions]);
       // Single mutex for all balance-affecting ops (transfer, space in/out)
       const financeBusyRef = useRef(false);
@@ -14402,6 +14490,18 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
         if (!n26EventTargetsUser(data, userKey)) {
           console.log('[N26 Pusher] money-transfer ignored: missing or different recipient');
           return;
+        }
+
+        // The same payment can arrive several times (Pusher + offline queue + other tab): apply each TXID only once
+        const dupId = data.id || data.txid || data.transferId;
+        if (dupId) {
+          const dk = String(dupId);
+          const seen = moneySeenRef.current;
+          if (seen.has(dk) || (transactionsRef.current || []).some(function(x) { return x && (String(x.id) === dk || String(x.eventId) === dk); })) {
+            console.log('[N26] money-transfer duplicate ignored: ' + dk);
+            return;
+          }
+          seen.add(dk);
         }
 
         setTransactions(prev => {
@@ -16975,6 +17075,9 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
                       <button type="button" onClick={() => setProfileSection('limits')} className="flex w-full items-center justify-between px-5 py-4 text-sm font-medium hover:bg-muted/50">
                         {t('limits_features')}<span className="text-muted-foreground">›</span>
                       </button>
+                      <button type="button" onClick={() => setProfileSection('access')} className="flex w-full items-center justify-between px-5 py-4 text-sm font-medium hover:bg-muted/50">
+                        {lang === 'de' ? 'Barrierefreiheit' : (lang === 'it' ? 'Accessibilità' : 'Accessibility')}<span className="text-muted-foreground">›</span>
+                      </button>
                       <button type="button" onClick={() => { if (window.N26SupportChat) window.N26SupportChat.open(); else showToast(t('help_support'), t('support_reply')); }} className="flex w-full items-center justify-between px-5 py-4 text-sm font-medium hover:bg-muted/50">
                         {t('help_support')}<span className="flex items-center gap-2"><SupportBadge n={supUnread.count} /><span className="text-muted-foreground">›</span></span>
                       </button>
@@ -16993,6 +17096,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
                               {profileSection === 'security' && t('security')}
                               {profileSection === 'limits' && t('limits_features')}
                               {profileSection === 'help' && t('help_support')}
+                              {profileSection === 'access' && (lang === 'de' ? 'Barrierefreiheit' : (lang === 'it' ? 'Accessibilità' : 'Accessibility'))}
                             </h2>
                             <button type="button" onClick={() => setProfileSection(null)} className="rounded-full p-1.5 text-muted-foreground hover:bg-muted">
                               <LucideIcon name="X" className="h-5 w-5" />
@@ -17325,6 +17429,31 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
                               <p className="text-center text-[10px] text-muted-foreground pt-1">{t('app_version')}</p>
                             </div>
                           )}
+
+                          {profileSection === 'access' && (function() {
+                            var L3 = function(d, e, i) { return lang === 'de' ? d : (lang === 'it' ? i : e); };
+                            var sizes = [[0, L3('Normal', 'Normal', 'Normale')], [1, L3('Groß', 'Large', 'Grande')], [2, L3('Sehr groß', 'Extra large', 'Molto grande')]];
+                            var Sw = function(on, label, hint, key) {
+                              return (
+                                <button type="button" role="switch" aria-checked={on} className="a11y-opt border-t border-border" onClick={function() { var p = {}; p[key] = !on; setA11y(p); }}>
+                                  <span><span className="block text-sm font-semibold">{label}</span><span className="block text-xs text-muted-foreground">{hint}</span></span>
+                                  <span className={'a11y-sw' + (on ? ' on' : '')}><i /></span>
+                                </button>
+                              );
+                            };
+                            return (
+                              <div className="space-y-1 text-sm">
+                                <p className="text-sm font-semibold">{L3('Textgröße', 'Text size', 'Dimensione del testo')}</p>
+                                <div className="a11y-seg" role="group" aria-label={L3('Textgröße', 'Text size', 'Dimensione del testo')}>
+                                  {sizes.map(function(o) { return <button key={o[0]} type="button" aria-pressed={a11y.size === o[0]} onClick={function() { setA11y({ size: o[0] }); }}>{o[1]}</button>; })}
+                                </div>
+                                <div style={{ height: 8 }} />
+                                {Sw(a11y.contrast, L3('Hoher Kontrast', 'High contrast', 'Contrasto elevato'), L3('Dunklere Texte und deutlichere Linien', 'Darker text and clearer lines', 'Testi più scuri e linee più nitide'), 'contrast')}
+                                {Sw(a11y.calm, L3('Weniger Animationen', 'Reduce motion', 'Meno animazioni'), L3('Schaltet Bewegungen und Übergänge ab', 'Turns off movement and transitions', 'Disattiva movimenti e transizioni'), 'calm')}
+                                <p className="text-xs text-muted-foreground pt-3">{L3('Gilt nur für dieses Gerät.', 'Applies to this device only.', 'Valido solo per questo dispositivo.')}</p>
+                              </div>
+                            );
+                          })()}
 
                           {profileSection === 'limits' && (
                             <div className="space-y-4 text-sm">
