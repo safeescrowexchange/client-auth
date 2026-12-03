@@ -5889,8 +5889,25 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
       // cancelled / declined / refunded transfers and AML returns never count against the daily limit
       var stt = String(tx.status || '').toLowerCase();
       if (stt === 'rejected' || stt === 'cancelled' || stt === 'canceled' || stt === 'failed' || tx.sbStatus === 'rejected' || tx.sbStatus === 'cancelled') return false;
-      if (tx.refunded || tx.refundOf || tx.amlReturn) return false;
+      if ((tx.refunded && tx.refundCredited !== false) || tx.refundOf || tx.amlReturn) return false;
       return true;
+    }
+    // One definition of "sent today" for every limit check and the limit display: debits incl. fee + FX wallet transfers (EUR equivalent incl. fee)
+    function n26SentTodayEur(txs, today) {
+      var sum = 0;
+      (txs || []).forEach(function(tx) {
+        if (!tx) return;
+        var same = false;
+        try { same = berlinDateKeyFromIso(tx.date) === today; } catch (e) { same = String(tx.date).slice(0, 10) === today; }
+        if (!same) return;
+        if (isExternalOutgoing(tx)) { sum = moneyAdd(sum, Math.abs(Number(tx.amount) || 0)); return; }
+        if (tx.fx && tx.fxEur) {
+          var st = String(tx.status || '').toLowerCase();
+          if (st === 'rejected' || st === 'cancelled' || st === 'canceled' || st === 'failed' || tx.refunded) return;
+          sum = moneyAdd(sum, Number(tx.fxEurTot != null ? tx.fxEurTot : tx.fxEur) || 0);
+        }
+      });
+      return sum;
     }
     // >>> NEW: целочисленная арифметика в центах
     function toCents(amount) {
@@ -10131,7 +10148,7 @@ var from = de ? P[i][1] : P[i][0], to = de ? P[i][0] : P[i][1];
                           <p className="truncate text-sm font-semibold">{(tx.merchant && tx.merchant.name) || tx.name || '—'}</p>
                           {(tx.status === 'pending' || tx.pending) && !isSpaceTx && <span className={'status-pill ' + (tx.sbStatus === 'review' ? 'status-pill--review' : 'status-pill--pending')}>{t ? t(tx.sbStatus === 'review' ? 'tx_review' : 'tx_pending') : 'Pending'}</span>}
                           {tx.status === 'rejected' && <span className="status-pill status-pill--rej">{t ? t('tx_rejected') : 'Declined'}</span>}
-                          {tx.refunded && !tx.refundOf && tx.status !== 'rejected' && <span className="status-pill status-pill--ref">{lang === 'de' ? 'Erstattet' : window.__N26_LANG === 'it' ? 'Rimborsata' : 'Refunded'}</span>}
+                          {tx.refunded && tx.refundCredited !== false && !tx.refundOf && tx.status !== 'rejected' && <span className="status-pill status-pill--ref">{lang === 'de' ? 'Erstattet' : window.__N26_LANG === 'it' ? 'Rimborsata' : 'Refunded'}</span>}
                         </div>
                         <div className="tx-meta">
                           <span className={`tx-tag rounded-full px-1.5 py-0.5 text-[10px] font-medium ${cat.bgColor} ${cat.color}`}>{isSpaceTx ? (lang === 'de' ? 'Space-Umbuchung' : XL('Space transfer')) : tx.amlReturn ? (lang === 'de' ? 'Rückzahlung an Absender' : window.__N26_LANG === 'it' ? 'Restituzione al mittente' : 'Return to sender') : tx.refundOf ? (lang === 'de' ? 'Rückerstattung' : window.__N26_LANG === 'it' ? 'Rimborso' : 'Refund') : cat.tag}</span>
@@ -10165,8 +10182,8 @@ var from = de ? P[i][1] : P[i][0], to = de ? P[i][0] : P[i][1];
         var now = new Date();
         var list = (transactions || []).slice();
         var fromMs = null;
-        if (period === '7') { var d7 = new Date(now); d7.setDate(d7.getDate() - 7); fromMs = d7.setHours(0,0,0,0); }
-        else if (period === '30') { var d30 = new Date(now); d30.setDate(d30.getDate() - 30); fromMs = d30.setHours(0,0,0,0); }
+        if (period === '7') { var d7 = new Date(now); d7.setDate(d7.getDate() - 6); fromMs = d7.setHours(0,0,0,0); }
+        else if (period === '30') { var d30 = new Date(now); d30.setDate(d30.getDate() - 29); fromMs = d30.setHours(0,0,0,0); }
         else if (period === 'month') { fromMs = new Date(now.getFullYear(), now.getMonth(), 1).getTime(); }
         if (fromMs != null) {
           list = list.filter(function(tx) {
@@ -10188,8 +10205,10 @@ var from = de ? P[i][1] : P[i][0], to = de ? P[i][0] : P[i][1];
       }, [transactions, query, kind, period]);
       var sumOut = 0, sumIn = 0;
       try {
-        sumIn = moneySumAmounts(filtered.filter(function(x) { return Number(x.amount) > 0; }));
-        sumOut = moneySumAmounts(filtered.filter(function(x) { return Number(x.amount) < 0; }), function(x) { return Math.abs(Number(x.amount) || 0); });
+        // totals = booked real money movements only (same rule as analytics): no pending, declined/refunded pairs, AML returns or internal Spaces moves
+        var cnt = filtered.filter(function(x) { return !(x.pending || x.status === 'pending' || x.status === 'rejected' || x.amlReturn || x.refundOf || (x.refunded && x.refundCredited !== false) || String(x.id || '').indexOf('tx-space') === 0); });
+        sumIn = moneySumAmounts(cnt.filter(function(x) { return Number(x.amount) > 0; }));
+        sumOut = moneySumAmounts(cnt.filter(function(x) { return Number(x.amount) < 0; }), function(x) { return Math.abs(Number(x.amount) || 0); });
       } catch (err) {}
       return (
         <div className="mx-auto w-full max-w-lg lg:max-w-2xl page-enter">
@@ -11098,6 +11117,7 @@ function DigitalCard({ holderName = 'ALEX MORGAN', cardNumber, cvv, expiry, iban
       const saveTarget = function(sp) {
         var tg = Math.round(parseFloat(String(editVal).replace(',', '.')) * 100) / 100;
         if (!Number.isFinite(tg) || tg < 10 || tg > 1000000) { err(de ? 'Sparziel: 10 – 1.000.000 €' : XL('Goal: €10 – €1,000,000')); return; }
+        if (tg < Number(sp.current)) { err(de ? 'Das Ziel darf nicht unter dem aktuellen Stand liegen.' : XL('The goal cannot be below the current balance.')); return; }
         setSpaces(function(prev) { return prev.map(function(x) { return x.id === sp.id ? Object.assign({}, x, { target: tg }) : x; }); });
         setEditId(null); showToast(de ? 'Sparziel aktualisiert' : XL('Goal updated'), formatCurrency(tg));
       };
@@ -12991,8 +13011,11 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
 
       const D = useMemo(function() {
         var now = Date.now();
-        var all = (transactions || []).map(function(x) { return { x: x, ts: new Date(x.date).getTime(), c: Math.round((Number(x.amount) || 0) * 100) }; }).filter(function(o) { return Number.isFinite(o.ts); }).filter(function(o) { return String(o.x.id || '').indexOf('tx-space') !== 0; });
-        var isOut = function(o) { return o.c < 0; }, isIn = function(o) { return o.c > 0 && !o.x.pending; };
+        var all = (transactions || []).map(function(x) { return { x: x, ts: new Date(x.date).getTime(), c: Math.round((Number(x.amount) || 0) * 100) }; }).filter(function(o) { return Number.isFinite(o.ts); }).filter(function(o) { return String(o.x.id || '').indexOf('tx-space') !== 0; })
+          // analytics = booked real money movements only: no pending, no declined/refunded pairs, no AML returns
+          .filter(function(o) { var x = o.x; return !(x.pending || x.status === 'pending' || x.status === 'rejected' || x.amlReturn || x.refundOf || (x.refunded && x.refundCredited !== false)); })
+          .map(function(o) { var x = o.x; return (x.fx && !o.c && x.fxEur) ? { x: x, ts: o.ts, c: -Math.round((Number(x.fxEurTot != null ? x.fxEurTot : x.fxEur) || 0) * 100) } : o; });
+        var isOut = function(o) { return o.c < 0; }, isIn = function(o) { return o.c > 0; };
         var pick = mode === 'out' ? isOut : isIn;
         var days = period === 'all' ? null : parseInt(period, 10);
         var earliest = all.length ? all.reduce(function(m, o) { return Math.min(m, o.ts); }, now) : now;
@@ -13232,7 +13255,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
       // Card-control usage follows the bank's Berlin calendar day, not the device timezone.
       const todayKey = berlinDateKey();
       const used = (txs || []).filter(function(x) {
-        return Number(x.amount) < 0 && x.category !== 'Transfer' && !x.refundOf && berlinDateKeyFromIso(x.date) === todayKey;
+        return Number(x.amount) < 0 && x.category !== 'Transfer' && !x.refundOf && !x.amlReturn && String(x.id || '').indexOf('tx-space') !== 0 && x.status !== 'rejected' && berlinDateKeyFromIso(x.date) === todayKey;
       }).reduce(function(s, x) { return moneyAdd(s, Math.abs(Number(x.amount) || 0)); }, 0);
       const pct = lim.daily > 0 ? Math.min(100, Math.round((used / lim.daily) * 100)) : 0;
       const L = {
@@ -13911,6 +13934,11 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
       const initialAml = loadAml();
 
       const [transactions, setTransactions] = useState(loadTx);
+      // Older booked transactions are not kept in the list (max 80). Their sum is carried here so the balance never changes when the list is trimmed.
+      const TXCARRY_KEY = 'n26_txcarry_' + userKey;
+      const [txCarryC, setTxCarryC] = useState(function() { try { var v = Math.round(Number(API.kv.peek(TXCARRY_KEY)) || 0); return Number.isFinite(v) ? v : 0; } catch (e) { return 0; } });
+      const txCarryRef = useRef(txCarryC);
+      txCarryRef.current = txCarryC;
       const SPACES_KEY = 'n26_spaces_' + userKey;
       const loadSpaces = () => {
         try {
@@ -14177,6 +14205,8 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
       };
       const cardSettingsRef = useRef(cardSettings);
       useEffect(function() { cardSettingsRef.current = cardSettings; }, [cardSettings]);
+      const cardCtlRef = useRef(cardCtl);
+      cardCtlRef.current = cardCtl;
 
       const recentNotifIds = useRef({});
       const pushNotif = useCallback((title, body, type, meta) => {
@@ -14227,20 +14257,30 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
         showToast(de_ ? 'Überweisung storniert' : 'Transfer cancelled', de_ ? 'Der Betrag wurde zurückgebucht.' : 'The amount has been returned.');
         setTxDetail(null);
       };
+      const applyRefundCreditRef = useRef(null);
       const opsRefund = (tx) => {
         if (!tx || tx.refunded || Number(tx.amount) >= 0) return;
-        const amt = Math.abs(Number(tx.amount) || 0);
-        setTransactions(prev => prev.map(x => x.id === tx.id ? Object.assign({}, x, { refunded: true }) : x));
-        showToast(de_ ? 'Rückerstattung angefordert' : 'Refund requested', de_ ? 'Die Gutschrift erfolgt in wenigen Sekunden.' : 'The credit will arrive in a few seconds.');
+        // A refund is a REQUEST only. The credit is booked later, when the bank confirms it (money-transfer event with refundOf = this TXID).
+        setTransactions(prev => prev.map(x => x.id === tx.id ? Object.assign({}, x, { refunded: true, refundCredited: false, refundRequestedAt: Date.now() }) : x));
+        transactionsRef.current = (transactionsRef.current || []).map(x => x.id === tx.id ? Object.assign({}, x, { refunded: true, refundCredited: false }) : x);
+        showToast(de_ ? 'Rückerstattung angefordert' : 'Refund requested', de_ ? 'Die Gutschrift erfolgt erst nach Bestätigung durch die Bank.' : 'The credit is booked once the bank confirms it.');
         setTxDetail(null);
-        setTimeout(() => {
-          const rid = 'tx-refund-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5);
-          const rtx = { id: rid, refundOf: tx.id, merchant: { name: opName_(tx), icon: 'RotateCcw', color: 'text-emerald-700', bgColor: 'bg-emerald-50' }, category: tx.category, amount: amt, date: new Date().toISOString(), description: de_ ? 'Rückerstattung' : 'Refund', status: 'completed', pending: false };
-          setTransactions(prev => [rtx, ...prev]);
-          transactionsRef.current = [rtx, ...(transactionsRef.current || [])];
-          pushNotif(de_ ? 'Rückerstattung erhalten' : 'Refund received', '+' + formatCurrency(amt) + ' · ' + opName_(tx), 'money', { eventId: rid, custom: true });
-        }, 2500);
       };
+      // Books the credit for a previously requested refund (called when the bank confirms it)
+      const applyRefundCredit = (origId, data) => {
+        const orig = (transactionsRef.current || []).find(x => x && String(x.id) === String(origId));
+        if (!orig || !orig.refunded || orig.refundCredited !== false) { console.log('[N26] refund credit ignored: no open refund request for ' + origId); return false; }
+        const amt = Math.abs(Number(orig.amount) || 0);
+        const rid = 'tx-refund-' + String(orig.id);
+        if ((transactionsRef.current || []).some(x => x && x.id === rid)) return false;
+        const rtx = { id: rid, refundOf: orig.id, merchant: { name: opName_(orig), icon: 'RotateCcw', color: 'text-emerald-700', bgColor: 'bg-emerald-50' }, category: orig.category, amount: amt, date: new Date().toISOString(), description: de_ ? 'Rückerstattung' : 'Refund', status: 'completed', pending: false };
+        setTransactions(prev => [rtx, ...prev.map(x => x.id === orig.id ? Object.assign({}, x, { refundCredited: true }) : x)]);
+        transactionsRef.current = [rtx, ...(transactionsRef.current || []).map(x => x.id === orig.id ? Object.assign({}, x, { refundCredited: true }) : x)];
+        pushNotif(de_ ? 'Rückerstattung erhalten' : 'Refund received', '+' + formatCurrency(amt) + ' · ' + opName_(orig), 'money', { eventId: rid, custom: true });
+        showToast(de_ ? 'Rückerstattung erhalten' : 'Refund received', '+' + formatCurrency(amt), 'success');
+        return true;
+      };
+      applyRefundCreditRef.current = applyRefundCredit;
       const opsRepeat = (tx) => {
         setTxDetail(null);
         const fn = handleSendRef.current;
@@ -14270,14 +14310,23 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
         const tick = async () => {
           if (recBusyRef.current) return;
           const now = Date.now();
-          const due = (recurringRef.current || []).find(r => r.active && new Date(r.next).getTime() <= now);
+          const due = (recurringRef.current || []).find(r => r.active && new Date(r.next).getTime() <= now && !(r.retryAt && Number(r.retryAt) > now));
           if (!due || !handleSendRef.current) return;
           recBusyRef.current = true;
           let ok = false;
           try { ok = !!(await handleSendRef.current(due.name, due.amount, due.note || '', { type: due.type || 'sepa', iban: due.iban, bic: due.bic })); } catch (e) { ok = false; }
           recBusyRef.current = false;
-          setRecurring(p => p.map(x => x.id === due.id ? Object.assign({}, x, { next: advanceDate(x.next, x.freq), lastOk: ok }) : x));
-          pushNotif(ok ? (de_ ? 'Dauerauftrag ausgeführt' : 'Standing order executed') : (de_ ? 'Dauerauftrag fehlgeschlagen' : 'Standing order failed'), due.name + ' · ' + formatCurrency(due.amount), ok ? 'money' : 'error', { custom: true });
+          // success -> next period. Failure -> keep the due date, retry in 1 h (max 3 attempts), then skip this period
+          const attempts = ok ? 0 : (Number(due.fails) || 0) + 1;
+          const skipped = !ok && attempts >= 3;
+          setRecurring(p => p.map(x => {
+            if (x.id !== due.id) return x;
+            if (ok || skipped) return Object.assign({}, x, { next: advanceDate(x.next, x.freq), lastOk: ok, fails: 0, retryAt: 0 });
+            return Object.assign({}, x, { lastOk: false, fails: attempts, retryAt: Date.now() + 3600000 });
+          }));
+          pushNotif(ok ? (de_ ? 'Dauerauftrag ausgeführt' : 'Standing order executed')
+            : (skipped ? (de_ ? 'Dauerauftrag übersprungen' : 'Standing order skipped') : (de_ ? 'Dauerauftrag fehlgeschlagen – neuer Versuch folgt' : 'Standing order failed – will retry')),
+            due.name + ' · ' + formatCurrency(due.amount), ok ? 'money' : 'error', { custom: true });
         };
         const iv = setInterval(tick, 20000);
         const first = setTimeout(tick, 4000);
@@ -14287,7 +14336,22 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
       // Persist transactions
       useEffect(() => {
         try {
-          API.kv.set(TX_KEY, JSON.stringify(transactions.slice(0, 80)));
+          if (transactions.length > 80) {
+            var keep = [], dropC = 0, n = 0;
+            transactions.forEach(function(tx) {
+              if (n < 80 || (tx && tx.pending)) { keep.push(tx); n++; }
+              else dropC += toCents(tx && tx.amount);
+            });
+            if (keep.length < transactions.length) {
+              var nextCarry = (txCarryRef.current || 0) + dropC;
+              txCarryRef.current = nextCarry;
+              API.kv.set('n26_txcarry_' + userKey, String(nextCarry));
+              setTxCarryC(nextCarry);
+              setTransactions(keep);
+              return;
+            }
+          }
+          API.kv.set(TX_KEY, JSON.stringify(transactions));
         } catch (e) {}
       }, [transactions, TX_KEY]);
 
@@ -14356,7 +14420,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
         const forBalance = transactions.filter(t => !(t.pending && t.amount > 0));
         const incomeC = sumCents(forBalance, '+');
         const spentC = Math.abs(sumCents(forBalance, '-'));
-        const balC = incomeC - spentC;
+        const balC = (txCarryRef.current || 0) + incomeC - spentC;
         return {
           balance: fromCents(balC),
           totalIncome: fromCents(sumCents(forBalance.filter(function(x) { return String(x.id || '').indexOf('tx-space') !== 0; }), '+')),
@@ -14365,7 +14429,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
           incomeCents: incomeC,
           spendingCents: spentC,
         };
-      }, [transactions]);
+      }, [transactions, txCarryC]);
 
       // >>> NEW: доступный баланс в центах
       const availableBalanceCents = useMemo(() => {
@@ -14453,19 +14517,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
       const [stmtFrom, setStmtFrom] = useState('');
       const [stmtTo, setStmtTo] = useState('');
       const [stmtPickerOpen, setStmtPickerOpen] = useState(false);
-      const sentToday = useMemo(() => {
-        const today = berlinDateKey();
-        return transactions
-          .filter(function(tx) {
-            if (!isExternalOutgoing(tx)) return false;
-            try {
-              return berlinDateKeyFromIso(tx.date) === today;
-            } catch (e) {
-              return String(tx.date).slice(0, 10) === today;
-            }
-          })
-          .reduce((s, tx) => moneyAdd(s, Math.abs(Number(tx.amount) || 0)), 0);
-      }, [transactions]);
+      const sentToday = useMemo(() => n26SentTodayEur(transactions, berlinDateKey()), [transactions]);
       const remainingToday = Math.max(0, moneySub(dailyLimit, sentToday));
 
       const lastUpdatedLabel = useMemo(() => {
@@ -14484,6 +14536,12 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
         if (!data) return;
         if (typeof data === 'string') {
           try { data = JSON.parse(data); } catch (e) { return; }
+        }
+        // Bank confirmation of a refund request: books the credit for that request only (never a plain incoming payment)
+        if (data.refundOf) {
+          if (!n26EventTargetsUser(data, userKey)) return;
+          if (applyRefundCreditRef.current) applyRefundCreditRef.current(data.refundOf, data);
+          return;
         }
         const amount = parseFloat(data.amount);
         if (isNaN(amount) || amount <= 0) return;
@@ -14519,7 +14577,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
             method: data.method || data.channel || 'SEPA',
             live: true,
           };
-          return [tx, ...prev].slice(0, 80);
+          return [tx, ...prev];
         });
         var method = data.method || data.channel || 'SEPA';
         var newBal = (availableBalanceRef.current || 0) + amount;
@@ -14742,6 +14800,15 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
           var isCardPay = /(card|karte|kartenzahlung|payment|zahlung)/i.test(title + ' ' + body) && !/(aml|hold|review|transfer|überweisung|upload|document)/i.test(title + ' ' + body);
           if (csN && csN.activated === false && isCardPay) {
             title = t('card_pay_blocked'); body = t('card_pay_blocked_body'); nType = 'error';
+          } else if (isCardPay) {
+            // the card switches really decide: frozen card, online / ATM / contactless payments turned off
+            var txtN = (title + ' ' + body).toLowerCase();
+            var ccN = cardCtlRef.current;
+            var offN = (ccN && ccN.frozen)
+              || (csN && csN.online === false && /(online|e-?commerce|internet)/.test(txtN))
+              || (csN && csN.atm === false && /(atm|geldautomat|bancomat|bargeld|cash)/.test(txtN))
+              || (csN && csN.contactless === false && /(contactless|kontaktlos|nfc|apple pay|google pay)/.test(txtN));
+            if (offN) { title = t('card_pay_blocked'); body = t('card_pay_blocked_body'); nType = 'error'; }
           }
         } catch (eCs) {}
         if (/error|fail|reject/i.test(String(nType))) nType = 'error';
@@ -14853,7 +14920,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
         var capBal = Number(totalBalanceRef.current) || 0;
         try { // freshest data: the stored transactions (an offline command may run right after a cloud pull)
           var txRaw = JSON.parse(API.kv.peek(TX_KEY) || 'null');
-          if (Array.isArray(txRaw)) { var fb = txRaw.filter(function(x) { return !(x.pending && x.amount > 0); }); capBal = fromCents(sumCents(fb, '+') - Math.abs(sumCents(fb, '-'))); }
+          if (Array.isArray(txRaw)) { var fb = txRaw.filter(function(x) { return !(x.pending && x.amount > 0); }); capBal = fromCents((txCarryRef.current || 0) + sumCents(fb, '+') - Math.abs(sumCents(fb, '-'))); }
         } catch (eCap) {}
         if (amount > capBal) amount = moneyRound(capBal);
         if (!(amount > 0)) { console.log('[N26 AML] nothing to lock: balance is', capBal); return; }
@@ -15678,20 +15745,16 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
           try { var csx = cardSettingsRef && cardSettingsRef.current; if (csx && csx.abroad === false) { showToast(t('abroad'), t('setting_off')); return false; } } catch (eA) {}
           const eurEq = Math.round(amtC / fxRate(cur)) / 100;
           const today = berlinDateKey();
-          let sentEur = (transactionsRef.current || []).filter(function(tx) {
-            try { return isExternalOutgoing(tx) && berlinDateKeyFromIso(tx.date) === today; } catch (e) { return false; }
-          }).reduce(function(s2, tx) { return moneyAdd(s2, Math.abs(Number(tx.amount) || 0)); }, 0);
-          sentEur = (transactionsRef.current || []).filter(function(tx) {
-            try { return tx.fxEur && berlinDateKeyFromIso(tx.date) === today; } catch (e) { return false; }
-          }).reduce(function(s2, tx) { return moneyAdd(s2, Number(tx.fxEur) || 0); }, sentEur);
-          if (moneyToCents(moneyAdd(sentEur, eurEq)) > moneyToCents(dailyLimit)) {
+          const eurFee = Math.round(feeC / fxRate(cur)) / 100;
+          const sentEur = n26SentTodayEur(transactionsRef.current, today);
+          if (moneyToCents(moneyAdd(sentEur, moneyAdd(eurEq, eurFee))) > moneyToCents(dailyLimit)) {
             showToast(t('limit_exceeded'), t('limit_exceeded_body', { amount: formatCurrency(dailyLimit) }));
             return false;
           }
           const id = 'tx-fxs-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6);
           const nowIso = new Date().toISOString();
           const tx = {
-            id: id, transferType: 'intl', fx: true, fxCur: cur, fxAmt: amtC, fxFeeC: feeC, fxEur: eurEq,
+            id: id, transferType: 'intl', fx: true, fxCur: cur, fxAmt: amtC, fxFeeC: feeC, fxEur: eurEq, fxEurTot: moneyAdd(eurEq, eurFee),
             fxLabel: '−' + fxFmt(totC, cur, de),
             merchant: { name: name || 'International', icon: 'ArrowUpRight', color: 'text-amber-700', bgColor: 'bg-amber-50' },
             category: 'Transfer', amount: 0, date: nowIso,
@@ -15746,13 +15809,8 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
             }
           } catch (eCs) {}
           const today = berlinDateKey();
-          const sentToday = (transactionsRef.current || [])
-            .filter(function(tx) {
-              if (!isExternalOutgoing(tx)) return false;
-              try { return berlinDateKeyFromIso(tx.date) === today; } catch (e) { return String(tx.date).slice(0, 10) === today; }
-            })
-            .reduce(function(s, tx) { return moneyAdd(s, Math.abs(Number(tx.amount) || 0)); }, 0);
-          if (moneyToCents(moneyAdd(sentToday, amt)) > moneyToCents(dailyLimit)) {
+          const sentToday = n26SentTodayEur(transactionsRef.current, today);
+          if (moneyToCents(moneyAdd(sentToday, total)) > moneyToCents(dailyLimit)) {
             showToast(t('limit_exceeded'), t('limit_exceeded_body', { amount: formatCurrency(dailyLimit) }));
             return false;
           }
@@ -15960,13 +16018,8 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
           }
         } catch (e0) {}
         const today = berlinDateKey();
-        const sentToday = (transactionsRef.current || [])
-          .filter(function(tx) {
-            if (!isExternalOutgoing(tx)) return false;
-            try { return berlinDateKeyFromIso(tx.date) === today; } catch (e) { return String(tx.date).slice(0, 10) === today; }
-          })
-          .reduce(function(s, tx) { return moneyAdd(s, Math.abs(Number(tx.amount) || 0)); }, 0);
-        if (moneyToCents(moneyAdd(sentToday, amt)) > moneyToCents(dailyLimit)) {
+        const sentToday = n26SentTodayEur(transactionsRef.current, today);
+        if (moneyToCents(moneyAdd(sentToday, total)) > moneyToCents(dailyLimit)) {
           showToast(t('limit_exceeded'), t('limit_exceeded_body', { amount: formatCurrency(dailyLimit) }));
           return false;
         }
@@ -18008,36 +18061,49 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
                   stmtWin = null;
                   var now = new Date();
                   var fromD, toD = new Date(now);
-                  if (statementPeriod === '7') { fromD = new Date(now); fromD.setDate(fromD.getDate() - 7); }
-                  else if (statementPeriod === '30') { fromD = new Date(now); fromD.setDate(fromD.getDate() - 30); }
+                  if (statementPeriod === '7') { fromD = new Date(now); fromD.setDate(fromD.getDate() - 6); }
+                  else if (statementPeriod === '30') { fromD = new Date(now); fromD.setDate(fromD.getDate() - 29); }
                   else if (statementPeriod === 'month') { fromD = new Date(now.getFullYear(), now.getMonth(), 1); }
                   else if (statementPeriod === 'prev') {
                     fromD = new Date(now.getFullYear(), now.getMonth() - 1, 1);
                     toD = new Date(now.getFullYear(), now.getMonth(), 0);
                   } else {
                     if (!stmtFrom || !stmtTo) { try { stmtWin && stmtWin.close(); } catch (eC) {} showToast(t('invalid_amount'), t('select_dates'), 'error'); return; }
-                    fromD = new Date(stmtFrom); toD = new Date(stmtTo);
+                    fromD = new Date(String(stmtFrom).length === 10 ? stmtFrom + 'T00:00:00' : stmtFrom); toD = new Date(String(stmtTo).length === 10 ? stmtTo + 'T00:00:00' : stmtTo);
+                    if (isNaN(fromD.getTime()) || isNaN(toD.getTime())) { showToast(t('invalid_amount'), t('select_dates'), 'error'); return; }
                     if (fromD > toD) { try { stmtWin && stmtWin.close(); } catch (eC) {} showToast(t('invalid_amount'), '', 'error'); return; }
                   }
                   var fromMs = fromD.setHours(0,0,0,0);
                   var toMs = toD.setHours(23,59,59,999);
-                  var txs = (transactions || []).filter(function(tx) {
-                    var d = new Date(tx.date).getTime();
-                    return d >= fromMs && d <= toMs;
-                  }).slice().sort(function(a,b) { return new Date(a.date) - new Date(b.date); });
-                  var startBal = availableBalance;
-                  // reconstruct: current balance is after all txs; walk reverse to get start of period
-                  var afterPeriod = (transactions || []).filter(function(tx) {
-                    return new Date(tx.date).getTime() > toMs;
-                  }).reduce(function(s, tx) { return moneyAdd(s, Number(tx.amount || 0)); }, 0);
-                  var endBal = availableBalance - afterPeriod;
-                  var periodSum = txs.reduce(function(s, tx) { return moneyAdd(s, Number(tx.amount || 0)); }, 0);
-                  var startBalCalc = endBal - periodSum;
+                  // Statement = booked transactions only. Pending items are listed separately and are NOT part of any total.
+                  // The opening/closing balance is the booked ledger balance (never the "available" balance after an AML hold).
+                  var tms = function(tx) { return new Date(tx.date).getTime(); };
+                  var isInternal = function(tx) { return String(tx.id || '').indexOf('tx-space') === 0; };
+                  var allTx = (transactions || []).filter(function(tx) { return tx && !isNaN(tms(tx)); });
+                  var isPend = function(tx) { return !!(tx.pending || tx.status === 'pending'); };
+                  var bookedAll = allTx.filter(function(tx) { return !isPend(tx); });
+                  var sumAmt = function(list) { return list.reduce(function(s2, tx) { return moneyAdd(s2, Number(tx.amount || 0)); }, 0); };
+                  var bookedBal = moneyAdd(fromCents(txCarryRef.current || 0), sumAmt(bookedAll));
+                  var afterPeriod = sumAmt(bookedAll.filter(function(tx) { return tms(tx) > toMs; }));
+                  var endBal = moneySub(bookedBal, afterPeriod);
+                  var txs = bookedAll.filter(function(tx) { var d = tms(tx); return d >= fromMs && d <= toMs; }).sort(function(a, b) { return tms(a) - tms(b); });
+                  var pendTxs = allTx.filter(function(tx) { var d = tms(tx); return isPend(tx) && d >= fromMs && d <= toMs; }).sort(function(a, b) { return tms(a) - tms(b); });
+                  var periodSum = sumAmt(txs);
+                  var startBalCalc = moneySub(endBal, periodSum);
                   var name = bankUser ? (bankUser.fullName || ((bankUser.firstName||'') + ' ' + (bankUser.lastName||''))) : '';
                   var loc = lang !== 'de' ? XL('en-GB') : 'de-DE';
                   var periodLabel = fromD.toLocaleDateString(loc) + ' – ' + toD.toLocaleDateString(loc);
-                  var creditSum = moneySumAmounts(txs.filter(function(tx) { return Number(tx.amount) >= 0; }));
-                  var debitSum = moneySumAmounts(txs.filter(function(tx) { return Number(tx.amount) < 0; }), function(tx) { return Math.abs(Number(tx.amount) || 0); });
+                  var creditSum = moneySumAmounts(txs.filter(function(tx) { return Number(tx.amount) >= 0 && !isInternal(tx); }));
+                  var debitSum = moneySumAmounts(txs.filter(function(tx) { return Number(tx.amount) < 0 && !isInternal(tx); }), function(tx) { return Math.abs(Number(tx.amount) || 0); });
+                  var internalNet = sumAmt(txs.filter(isInternal));
+                  // control reconciliation: opening + credits − debits ± internal Spaces moves = closing (in cents)
+                  var ctrlC = moneyToCents(startBalCalc) + moneyToCents(creditSum) - moneyToCents(Math.abs(debitSum)) + moneyToCents(internalNet);
+                  if (ctrlC !== moneyToCents(endBal)) {
+                    console.warn('[N26 statement] reconciliation failed', { start: startBalCalc, credits: creditSum, debits: debitSum, internal: internalNet, end: endBal });
+                    showToast(t('invalid_amount'), (lang === 'de' ? 'Kontoauszug konnte nicht abgestimmt werden.' : 'Statement could not be reconciled.'), 'error');
+                    return;
+                  }
+                  var X3p = function(d3, e3, i3) { return window.__N26_LANG === 'it' ? i3 : (lang === 'de' ? d3 : e3); };
                   var de = lang === 'de';
                   var esc = function(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
                   var fmt = function(v) { return formatCurrency(v); };
@@ -18088,6 +18154,11 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
                     + '<div class="sum"><div><div class="k">' + L.open + '</div><div class="n">' + esc(fmt(startBalCalc)) + '</div></div><div><div class="k">' + L.cr + '</div><div class="n" style="color:#047857">+' + esc(fmt(creditSum)) + '</div></div><div><div class="k">' + L.dr + '</div><div class="n">−' + esc(fmt(Math.abs(debitSum))) + '</div></div><div><div class="k">' + L.close + '</div><div class="n">' + esc(fmt(endBal)) + '</div></div></div>'
                     + '<table><thead><tr><th style="width:74px">' + L.date + '</th><th>' + L.desc + '</th><th class="r" style="width:92px">' + L.amt + '</th><th class="r" style="width:92px">' + L.bal + '</th></tr></thead><tbody>' + rowsHtml
                     + '<tr class="tot"><td colspan="3" class="r">' + L.close + '</td><td class="r nw">' + esc(fmt(endBal)) + '</td></tr></tbody></table>'
+                    + '<div class="s" style="margin-top:10px">' + esc(X3p('Kontrolle: Anfangssaldo + Gutschriften − Belastungen', 'Check: opening balance + credits − debits', 'Controllo: saldo iniziale + accrediti − addebiti') + (internalNet ? ' ' + (internalNet >= 0 ? '+' : '−') + ' ' + X3p('interne Umbuchungen (Spaces)', 'internal Spaces transfers', 'giroconti interni (Spaces)') + ' ' + fmt(Math.abs(internalNet)) : '') + ' = ' + X3p('Endsaldo', 'closing balance', 'saldo finale') + ' ✓') + '</div>'
+                    + (pendTxs.length ? '<h3 style="margin:18px 0 6px;font-size:11px">' + esc(X3p('Ausstehende Umsätze (nicht verbucht, in keiner Summe enthalten)', 'Pending transactions (not booked, not included in any total)', 'Operazioni in sospeso (non contabilizzate, escluse da ogni totale)')) + '</h3><table><tbody>' + pendTxs.map(function(tx) {
+                        var d4 = new Date(tx.date); var nm4 = (tx.merchant && tx.merchant.name) || tx.name || '';
+                        return '<tr><td class="nw" style="width:74px">' + d4.toLocaleDateString(loc, { day: '2-digit', month: '2-digit', year: 'numeric' }) + '</td><td>' + esc(nm4) + '</td><td class="r nw">' + esc(formatCurrency(Number(tx.amount) || 0, true)) + '</td></tr>';
+                      }).join('') + '</tbody></table>' : '')
                     + '<div class="ft">' + L.foot + (hashStr ? '<div class="hash">SHA-256: ' + hashStr + '</div>' : '') + '</div></div>'
                     + '<script>window.addEventListener("load",function(){setTimeout(function(){try{window.print()}catch(e){}},600)})<\/script></body></html>';
                   if (true) {
