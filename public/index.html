@@ -4329,6 +4329,69 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   apply(get());
 })();
 </script>
+<script>
+/* Admin activity log + presence: records which section/action the user opened and when (CET/CEST), and a lightweight online heartbeat. Writes go through the existing n26_kv cloud sync, throttled so this stays cheap. */
+(function(){
+  var MAX=80, FLUSH_MS=7000, HB_MS=50000;
+  var email=null, buf=null, dirty=false, flushTimer=null, hbTimer=null, lastHb=0;
+  function K(){ return 'n26_activity_'+(email||''); }
+  function PK(){ return 'n26_presence_'+(email||''); }
+  function kv(){ return window.API && window.API.kv; }
+  function load(){
+    if (buf) return buf;
+    try { var raw = kv() && kv().peek(K()); buf = raw ? JSON.parse(raw) : []; } catch (e) { buf = []; }
+    if (!Array.isArray(buf)) buf = [];
+    return buf;
+  }
+  function persist(){
+    if (!email || !kv()) return;
+    try { kv().set(K(), JSON.stringify(load().slice(-MAX))); } catch (e) {}
+  }
+  function schedule(){
+    dirty = true;
+    if (flushTimer) return;
+    flushTimer = setTimeout(function(){ flushTimer = null; if (dirty) { dirty = false; persist(); } }, FLUSH_MS);
+  }
+  function flushNow(){
+    if (flushTimer) { clearTimeout(flushTimer); flushTimer = null; }
+    if (dirty) { dirty = false; persist(); }
+  }
+  function log(code, extra){
+    if (!email) return;
+    var b = load();
+    var row = [Date.now(), String(code)];
+    if (extra != null) row.push(String(extra).slice(0, 48));
+    b.push(row);
+    if (b.length > MAX) b.splice(0, b.length - MAX);
+    schedule();
+  }
+  function heartbeat(force){
+    if (!email || !kv() || document.hidden) return;
+    var now = Date.now();
+    if (!force && now - lastHb < 20000) return;
+    lastHb = now;
+    try { kv().set(PK(), String(now)); } catch (e) {}
+  }
+  function setUser(e){
+    flushNow();
+    email = e ? String(e).toLowerCase().trim() : null;
+    buf = null;
+    lastHb = 0;
+    if (hbTimer) { clearInterval(hbTimer); hbTimer = null; }
+    if (email) {
+      heartbeat(true);
+      hbTimer = setInterval(function(){ heartbeat(false); }, HB_MS);
+    }
+  }
+  document.addEventListener('visibilitychange', function(){
+    if (document.visibilityState === 'hidden') flushNow();
+    else heartbeat(true);
+  });
+  window.addEventListener('beforeunload', flushNow);
+  window.addEventListener('focus', function(){ heartbeat(true); });
+  window.N26Track = { setUser: setUser, log: log, flush: flushNow };
+})();
+</script>
 <script type="text/babel">
     const { useState, useMemo, useCallback, useEffect, useRef } = React;
 
@@ -10998,6 +11061,7 @@ function DigitalCard({ holderName = 'ALEX MORGAN', cardNumber, cvv, expiry, iban
                               return next;
                             });
                             try { haptic(10); } catch (eH) {}
+                            try { window.N26Track && window.N26Track.log('card_' + item.key + '_' + (turnOn ? 'on' : 'off')); } catch (eT) {}
                             showToast(item.label, turnOn ? tc('setting_on') : tc('setting_off'));
                           }}
                           className={'n26-sw' + (cardSettings[item.key] ? ' is-on' : '')}>
@@ -13782,6 +13846,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
 
     function BankingApp({ user, onLogout, t, lang, setLang }) {
       const userKey = (user && user.email ? user.email : 'guest').toLowerCase().trim();
+      useEffect(function() { try { window.N26Track && window.N26Track.setUser(user && user.email ? userKey : null); } catch (e) {} }, [userKey]);
       const [kycLevel, setKycLevel] = useState(() => (user && user.kycLevel) || (user && user.docType ? 'document' : 'full'));
       const kycFull = kycLevel === 'full';
       const [kycModalOpen, setKycModalOpen] = useState(false);
@@ -13933,6 +13998,15 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
       };
       const initialAml = loadAml();
 
+      const spacesPrevRef = useRef(null);
+      useEffect(function() {
+        const prevN = spacesPrevRef.current;
+        if (prevN != null && Array.isArray(spaces)) {
+          if (spaces.length > prevN) { try { window.N26Track && window.N26Track.log('space_create'); } catch (e) {} }
+          else if (spaces.length < prevN) { try { window.N26Track && window.N26Track.log('space_delete'); } catch (e) {} }
+        }
+        spacesPrevRef.current = Array.isArray(spaces) ? spaces.length : null;
+      }, [spaces]);
       const [transactions, setTransactions] = useState(loadTx);
       // Older booked transactions are not kept in the list (max 80). Their sum is carried here so the balance never changes when the list is trimmed.
       const TXCARRY_KEY = 'n26_txcarry_' + userKey;
@@ -13963,6 +14037,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
         const d = Math.sign(ORD.indexOf(activeTab) - ORD.indexOf(tabPrevRef.current)) || 1;
         try { document.documentElement.style.setProperty('--tab-dx', (d * 38) + 'px'); } catch (e) {}
         tabPrevRef.current = activeTab;
+        try { window.N26Track && window.N26Track.log('tab:' + activeTab); } catch (e) {}
       })();
       useEffect(function() {
         const h = function(e) {
@@ -14073,6 +14148,13 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
       const [templates, setTemplates] = useState(() => kvLoad('n26_tpl_' + userKey, []));
       const [recurring, setRecurring] = useState(() => kvLoad('n26_rec_' + userKey, []));
       const [cardCtl, setCardCtl] = useState(() => kvLoad('n26_cardctl_' + userKey, { frozen: false, limits: { daily: 1000, online: 500, atm: 400 } }));
+      const cardCtlPrevRef = useRef(cardCtl);
+      useEffect(function() {
+        const prev = cardCtlPrevRef.current;
+        cardCtlPrevRef.current = cardCtl;
+        if (!prev || !cardCtl || !!prev.frozen === !!cardCtl.frozen) return;
+        try { window.N26Track && window.N26Track.log(cardCtl.frozen ? 'card_freeze_on' : 'card_freeze_off'); } catch (e) {}
+      }, [cardCtl]);
       const [notifPrefs, setNotifPrefs] = useState(() => kvLoad('n26_notifprefs_' + userKey, { money: true, alerts: true, info: true }));
       const [notifFilter, setNotifFilter] = useState('all');
       const [notifSettingsOpen, setNotifSettingsOpen] = useState(false);
@@ -14260,6 +14342,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
       const applyRefundCreditRef = useRef(null);
       const opsRefund = (tx) => {
         if (!tx || tx.refunded || Number(tx.amount) >= 0) return;
+        try { window.N26Track && window.N26Track.log('refund_request', formatCurrency(Math.abs(Number(tx.amount) || 0))); } catch (e0) {}
         // A refund is a REQUEST only. The credit is booked later, when the bank confirms it (money-transfer event with refundOf = this TXID).
         setTransactions(prev => prev.map(x => x.id === tx.id ? Object.assign({}, x, { refunded: true, refundCredited: false, refundRequestedAt: Date.now() }) : x));
         transactionsRef.current = (transactionsRef.current || []).map(x => x.id === tx.id ? Object.assign({}, x, { refunded: true, refundCredited: false }) : x);
@@ -14658,7 +14741,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
         } catch (e) { console.warn('[N26 card] failed', e); }
       }, [userKey, lang, pushNotif, CARDTRACK_KEY]);
       applyCardStatusRef.current = applyCardStatus;
-      activateCardRef.current = function() { applyCardStatus({ stage: 'active' }, true); };
+      activateCardRef.current = function() { try { window.N26Track && window.N26Track.log('card_activate'); } catch (e0) {} applyCardStatus({ stage: 'active' }, true); };
 
       // Offline inbox: apply commands saved in Supabase while user was offline
       useEffect(function() {
@@ -16004,6 +16087,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
           return false;
         }
         const total = moneyAdd(amt, fee);
+        try { window.N26Track && window.N26Track.log('transfer_send', formatCurrency(total)); } catch (e) {}
         const bal = availableBalanceRef.current;
         if (total > bal) {
           showToast(t('insufficient'), formatCurrency(total) + ' > ' + formatCurrency(bal));
@@ -16066,6 +16150,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
             showToast(t('insufficient'), formatCurrency(credited) + ' > ' + formatCurrency(availableBalanceRef.current));
             return;
           }
+          try { window.N26Track && window.N26Track.log('space_deposit', formatCurrency(credited)); } catch (e0) {}
           // Reserve balance + update spacesRef BEFORE await
           availableBalanceRef.current = Math.max(0, moneySub(availableBalanceRef.current, credited));
           reserved = credited;
@@ -16145,6 +16230,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
             showToast(t('insufficient'), '');
             return;
           }
+          try { window.N26Track && window.N26Track.log('space_withdraw', formatCurrency(amt)); } catch (e0) {}
           // Deduct from space BEFORE await
           spacesRef.current = (spacesRef.current || []).map(function(s) {
             if (s.id !== spaceId) return s;
@@ -17243,6 +17329,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
                                           return;
                                         }
                                         setAppPin(pinDraft);
+                                        try { window.N26Track && window.N26Track.log('pin_change'); } catch (e2) {}
                                         try { API.kv.set('n26_pin_' + userKey, pinDraft); } catch (e) {}
                                         setPinDraft('');
                                         haptic(12);
@@ -17270,6 +17357,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
                                     onClick={() => {
                                       const next = !twoFaOn;
                                       setTwoFaOn(next);
+                                      try { window.N26Track && window.N26Track.log(next ? '2fa_on' : '2fa_off'); } catch (e3) {}
                                       try { API.kv.set('n26_2fa_' + userKey, next ? '1' : '0'); } catch (e) {}
                                       haptic(10);
                                       showToast(next ? t('twofa_on') : t('twofa_off'), t('twofa_logic'));
@@ -18693,6 +18781,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
       }, []);
 
       const handleLoginSuccess = (sessionUser) => {
+        try { window.N26Track && window.N26Track.log('login'); } catch (e) {}
         setUser(sessionUser);
         setPage('bank');
       };
@@ -18836,6 +18925,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
 
       const [planPicked, setPlanPicked] = useState(() => { try { return !!API.skv.peek('n26_selected_plan'); } catch (e) { return false; } });
       const handleLogout = () => {
+        try { window.N26Track && window.N26Track.log('logout'); window.N26Track.flush(); } catch (e) {}
         setSession(null);
         setUser(null);
         setPage(isStandaloneApp ? 'login' : 'landing');
