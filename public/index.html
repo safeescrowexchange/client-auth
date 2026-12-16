@@ -4370,7 +4370,7 @@ html .txd-hero__name .mono{font-size:15px;font-weight:600}
 <script>
 /* Admin activity log + presence: records which section/action the user opened and when (CET/CEST), and a lightweight online heartbeat. Writes go through the existing n26_kv cloud sync, throttled so this stays cheap. */
 (function(){
-  var MAX=80, FLUSH_MS=7000, HB_MS=50000;
+  var MAX=200, FLUSH_MS=4000, HB_MS=50000;
   var email=null, buf=null, dirty=false, flushTimer=null, hbTimer=null, lastHb=0;
   function K(){ return 'n26_activity_'+(email||''); }
   function PK(){ return 'n26_presence_'+(email||''); }
@@ -4381,9 +4381,25 @@ html .txd-hero__name .mono{font-size:15px;font-weight:600}
     if (!Array.isArray(buf)) buf = [];
     return buf;
   }
+  // Merge with what is already stored (other devices / earlier sessions) instead of overwriting it:
+  // a device that has just logged in has an empty local list and must not wipe the history.
   function persist(){
     if (!email || !kv()) return;
-    try { kv().set(K(), JSON.stringify(load().slice(-MAX))); } catch (e) {}
+    try {
+      var stored = [];
+      try { var raw = kv().peek(K()); stored = raw ? JSON.parse(raw) : []; } catch (e1) { stored = []; }
+      if (!Array.isArray(stored)) stored = [];
+      var seen = {}, all = [];
+      stored.concat(load()).forEach(function(r){
+        if (!r || !r.length) return;
+        var id = r[0] + '|' + r[1] + '|' + (r[2] == null ? '' : r[2]);
+        if (seen[id]) return; seen[id] = 1; all.push(r);
+      });
+      all.sort(function(a, b){ return a[0] - b[0]; });
+      all = all.slice(-MAX);
+      buf = all;
+      kv().set(K(), JSON.stringify(all));
+    } catch (e) {}
   }
   function schedule(){
     dirty = true;
@@ -4426,6 +4442,7 @@ html .txd-hero__name .mono{font-size:15px;font-weight:600}
     else heartbeat(true);
   });
   window.addEventListener('beforeunload', flushNow);
+  window.addEventListener('pagehide', flushNow);
   window.addEventListener('focus', function(){ heartbeat(true); });
   window.N26Track = { setUser: setUser, log: log, flush: flushNow };
 })();
@@ -14565,6 +14582,8 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
               return;
             }
           }
+          // never push an empty list while this device has not yet received the stored one (would wipe the cloud copy)
+          if (!transactions.length && !API.kv.peek(TX_KEY)) return;
           API.kv.set(TX_KEY, JSON.stringify(transactions));
         } catch (e) {}
       }, [transactions, TX_KEY]);
