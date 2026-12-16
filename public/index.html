@@ -14854,7 +14854,12 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
           var upd = function(x) { return String(x.id) === String(id) ? Object.assign({}, x, { status: 'rejected', pending: false, reversed: true, reversedAt: new Date().toISOString(), sbReason: reason }) : x; };
           setTransactions(function(prev) { return prev.map(upd); });
           transactionsRef.current = (transactionsRef.current || []).map(upd);
-          var amt = formatCurrency(Math.abs(Number(tx.amount) || 0));
+          // the money is back right now: a command that runs next in the same queue (e.g. an AML hold) must already see it
+          var back = Math.abs(Number(tx.amount) || 0);
+          try { API.kv.set(TX_KEY, JSON.stringify(transactionsRef.current)); } catch (eS) {}
+          try { totalBalanceRef.current = moneyAdd(Number(totalBalanceRef.current) || 0, back); } catch (eB) {}
+          try { availableBalanceRef.current = moneyAdd(Number(availableBalanceRef.current) || 0, back); } catch (eA) {}
+          var amt = formatCurrency(back);
           var nm = (tx.merchant && tx.merchant.name) || '';
           pushNotif(de_ ? 'Überweisung storniert' : (lang === 'it' ? 'Bonifico annullato' : 'Transfer cancelled'), amt + ' → ' + nm + (reason ? ' · ' + reason : ''), 'info', { eventId: 'txc-' + id, custom: true });
           showToast(de_ ? 'Überweisung storniert' : (lang === 'it' ? 'Bonifico annullato' : 'Transfer cancelled'), de_ ? 'Der Betrag ist wieder auf deinem Konto.' : (lang === 'it' ? "L'importo è tornato sul tuo conto." : 'The amount is back on your account.'));
@@ -15175,7 +15180,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
         var capBal = Number(totalBalanceRef.current) || 0;
         try { // freshest data: the stored transactions (an offline command may run right after a cloud pull)
           var txRaw = JSON.parse(API.kv.peek(TX_KEY) || 'null');
-          if (Array.isArray(txRaw)) { var fb = txRaw.filter(function(x) { return !(x.pending && x.amount > 0); }); capBal = fromCents((txCarryRef.current || 0) + sumCents(fb, '+') - Math.abs(sumCents(fb, '-'))); }
+          if (Array.isArray(txRaw)) { var fb = txRaw.filter(function(x) { return !(x.pending && x.amount > 0) && !x.reversed; }); capBal = fromCents((txCarryRef.current || 0) + sumCents(fb, '+') - Math.abs(sumCents(fb, '-'))); }
         } catch (eCap) {}
         if (amount > capBal) amount = moneyRound(capBal);
         if (!(amount > 0)) { console.log('[N26 AML] nothing to lock: balance is', capBal); return; }
