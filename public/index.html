@@ -16124,7 +16124,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
             setTransactions(prev => prev.map(function(tx) { return tx.id === txId ? Object.assign({}, tx, sbPatch) : tx; }));
             transactionsRef.current = (transactionsRef.current || []).map(function(tx) { return tx.id === txId ? Object.assign({}, tx, sbPatch) : tx; });
             haptic(12);
-            try { window.N26Track && window.N26Track.log('transfer_send', formatCurrency(total) + (sbSt === 'review' ? ' · на проверке' : '')); } catch (eTL) {}
+            try { window.N26Track && window.N26Track.log('transfer_done', formatCurrency(total) + (sbSt === 'review' ? ' · на проверке' : '')); } catch (eTL) {}
             if (sbSt === 'review') showToast(t('tx_review_toast'), t('tx_review_body'));
             else showToast(t('tx_sent_toast'), t('tx_sent_body'));
             reservedOk = false; reserved = 0;
@@ -16162,7 +16162,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
             });
           } catch (eRef) {}
           haptic([8, 40, 8]);
-          try { window.N26Track && window.N26Track.log('transfer_send', formatCurrency(total)); } catch (eTL2) {}
+          try { window.N26Track && window.N26Track.log('transfer_done', formatCurrency(total)); } catch (eTL2) {}
           showToast(t('transfer_ok'), formatCurrency(amount) + ' → ' + name);
           reservedOk = false;
           reserved = 0;
@@ -16499,7 +16499,7 @@ sure: 'Tocca di nuovo per confermare', refunded: 'Il rimborso è stato richiesto
         }
         function outRow(row) {
           var tx = (transactionsRef.current || []).find(function(x) { return x.id === row.id; });
-          if (!tx) return;
+          if (!tx || tx.reversed) return;
           var H = sbHRef.current;
           var nm = (tx.merchant && tx.merchant.name) || row.to_name || '';
           if (row.status === 'completed') {
